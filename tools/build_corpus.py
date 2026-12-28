@@ -248,8 +248,14 @@ def check(data):
                           f"not {times!r}")
             times = 1
 
-        rect = entry.get("rect")
-        if rect is not None:
+        rects = entry.get("rects")
+        if rects is None:
+            rects = [entry.get("rect")] if entry.get("rect") is not None else []
+        if not isinstance(rects, list):
+            errors.append(f"{where}: rects must be a list of normalized rectangles")
+            rects = []
+        clean_rects = []
+        for rect in rects:
             valid_rect = (isinstance(rect, dict)
                           and all(isinstance(rect.get(k), (int, float))
                                   and not isinstance(rect.get(k), bool)
@@ -261,14 +267,15 @@ def check(data):
                               and x + width <= 1.000001
                               and y + height <= 1.000001)
             if not valid_rect:
-                errors.append(f"{where}: rect must contain normalized x, y, width, height in the image")
-                rect = None
+                errors.append(f"{where}: each rect must contain normalized x, y, width, height in the image")
             else:
-                rect = {k: float(rect[k]) for k in ("x", "y", "width", "height")}
+                clean_rects.append({k: float(rect[k]) for k in ("x", "y", "width", "height")})
+        if len(clean_rects) > times:
+            errors.append(f"{where}: there cannot be more source rectangles than times")
         grouped.setdefault(key, []).append({
             "ipa": tokens,
             "source": source,
-            "rect": rect,
+            "rects": clean_rects,
             "confidence": confidence,
             "times": times,
             "gloss": entry.get("gloss") or "",
@@ -433,8 +440,8 @@ def compile_record(sightings, source_order):
             "count": sum(s["times"] for s in group),
             "sources": [s["source"] for s in group],
             "confidence": best["confidence"],
-            "rects": [{"source": s["source"], "rect": s["rect"]}
-                      for s in group if s.get("rect")],
+            "rects": [{"source": s["source"], "rect": rect}
+                      for s in group for rect in s.get("rects", [])],
             "_order": min(source_order.get(s["source"], 10 ** 6) for s in group),
         })
 

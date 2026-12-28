@@ -73,11 +73,16 @@
         const per = bySource[k] = bySource[k] || {};
         for (const src of sp.sources || []) {
           addOnce(per[src] = per[src] || [], word);
-          const rect = (sp.rects || []).find(item => item.source === src)?.rect;
-          if (rect) {
+          // A spelling may occur several times in one source. Keep every
+          // marked occurrence rather than taking only the first matching
+          // source rectangle; identical rectangles are still de-duplicated.
+          const rects = (sp.rects || []).filter(item => item.source === src && item.rect);
+          for (const { rect } of rects) {
             const pos = bySourceRects[k] = bySourceRects[k] || {};
             const list = pos[src] = pos[src] || [];
-            if (!list.some(item => item.word === word && JSON.stringify(item.rect) === JSON.stringify(rect))) list.push({ word, rect });
+            if (!list.some(item => item.word === word && JSON.stringify(item.rect) === JSON.stringify(rect))) {
+              list.push({ word, rect });
+            }
           }
         }
       }
@@ -246,7 +251,7 @@
         full.className = "br-zoom-full";
         full.textContent = "⤢";
         full.title = "open full window";
-        full.addEventListener("click", () => lightbox(src, id));
+        full.addEventListener("click", () => lightbox(src, id, bySourceRects[key]?.[id] || []));
         stage.appendChild(full);
         view.appendChild(stage);
       }
@@ -355,10 +360,10 @@
     return stage;
   }
 
-  function lightbox(src, alt) {
+  function lightbox(src, alt, rects = []) {
     const lb = document.createElement("div");
     lb.className = "br-lightbox";
-    const stage = zoomer(src, alt);
+    const stage = zoomer(src, alt, rects);
     const x = document.createElement("button");
     x.className = "br-zoom-full";
     x.textContent = "✕";

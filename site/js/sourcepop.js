@@ -68,8 +68,14 @@ function spellingGroups(w) {
   }
   return groups;
 }
-function rectFor(rects, id) {
-  return (rects || []).find(item => item.source === id)?.rect || null;
+function rectsFor(rects, id) {
+  return (rects || []).filter(item => item.source === id && item.rect).map(item => item.rect);
+}
+function appendCuts(parent, src, rects, label) {
+  for (const [i, rect] of rects.entries()) {
+    const cut = window.AvatarianRects?.crop(src, rect, `${label} (${i + 1})`);
+    if (cut) { cut.classList.add("pop-cut"); parent.appendChild(cut); }
+  }
 }
 
 /**
@@ -145,8 +151,7 @@ function sourceThumb(id, w, rects) {
     img.src = "sources/" + encodeURIComponent(s.image);
     img.alt = id;
     el.appendChild(img);
-    const cut = window.AvatarianRects?.crop(img.src, rectFor(rects, id), `Word ${w.key} in ${id}`);
-    if (cut) { cut.classList.add("pop-cut"); el.appendChild(cut); }
+    appendCuts(el, img.src, rectsFor(rects, id), `Word ${w.key} in ${id}`);
   } else {
     el.textContent = id;
   }
@@ -200,8 +205,7 @@ function popBuild(w) {
       img.src = "sources/" + encodeURIComponent(s.image);
       img.alt = "reference for " + id;
       row.appendChild(img);
-      const cut = window.AvatarianRects?.crop(img.src, rectFor(w.rects, id), `Word ${w.key} in ${id}`);
-      if (cut) { cut.classList.add("pop-cut"); row.appendChild(cut); }
+      appendCuts(row, img.src, rectsFor(w.rects, id), `Word ${w.key} in ${id}`);
     }
     const info = document.createElement("div");
     // The source name links to its card on the sources page; the post itself
@@ -263,6 +267,20 @@ function popPlace(anchor) {
 }
 
 function popShow(anchor, w) { clearTimeout(popHideTimer); popBuild(w); popPlace(anchor); }
+
+function popShowSource(anchor, w) {
+  clearTimeout(popHideTimer);
+  POP_MAIN.innerHTML = "";
+  for (const rect of rectsFor(w.rects, w.sourceId)) {
+    const source = POP_SOURCES[w.sourceId] || {};
+    const src = source.image ? "sources/" + encodeURIComponent(source.image) : null;
+    const cut = window.AvatarianRects?.crop(src, rect, `Word ${w.key} in ${w.sourceId}`);
+    if (cut) { cut.classList.add("pop-cut", "pop-source-only-cut"); POP_MAIN.appendChild(cut); }
+  }
+  if (!POP_MAIN.children.length) return;
+  popPlace(anchor);
+}
+
 function popHide() { popHideTimer = setTimeout(() => POP_MAIN.classList.remove("show"), 140); }
 
 /**
@@ -290,7 +308,7 @@ function createSourcePopup(sources, renderFn) {
   POP_MAIN.addEventListener("mouseenter", () => clearTimeout(popHideTimer));
   POP_MAIN.addEventListener("mouseleave", () => { popHide(); popHideSub(); });
 
-  return { show: popShow, hide: popHide, main: POP_MAIN, sub: POP_SUB };
+  return { show: popShow, showSource: popShowSource, hide: popHide, main: POP_MAIN, sub: POP_SUB };
 }
 
 if (typeof module !== "undefined") {

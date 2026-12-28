@@ -67,6 +67,14 @@ class Fold(unittest.TestCase):
         out = pc.fold_submission(base(), sub)
         self.assertEqual(out["entries"][-1]["rect"], rect)
 
+    def test_multiple_source_rectangles_survive_submission_promotion(self):
+        rects = [{"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.15},
+                 {"x": 0.5, "y": 0.4, "width": 0.2, "height": 0.1}]
+        sub = submission(entries=[{"key": "appa", "spelling": "ɑ ∅ p ∅ ɑ ∅",
+                                   "rects": rects, "source": "old", "times": 2}])
+        out = pc.fold_submission(base(), sub)
+        self.assertEqual(out["entries"][-1]["rects"], rects)
+
     def test_only_known_fields_survive(self):
         out = pc.fold_submission(base(), submission())
         self.assertNotIn("evil", out["entries"][-1])

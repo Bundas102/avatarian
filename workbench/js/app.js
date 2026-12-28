@@ -73,7 +73,7 @@ function blankEntry() {
 }
 
 function writeEditor(entry) {
-  editorRect = window.AvatarianRects?.clean(entry.rect) || null;
+  editorRects = (Array.isArray(entry.rects) ? entry.rects : (entry.rect ? [entry.rect] : [])).map(r => window.AvatarianRects?.clean(r)).filter(Boolean);
   $("key").value = entry.key || "";
   $("spelling").value = ipaToSpelling((entry.spelling || "").split(" ").filter(Boolean));
   $("gloss").value = entry.gloss || "";
@@ -92,10 +92,22 @@ function updateRectPreview() {
   box.innerHTML = "";
   const source = state.sources[$("source").value];
   const src = source?.image ? "/images/" + encodeURIComponent(source.image) : null;
-  const crop = src && window.AvatarianRects?.crop(src, editorRect);
-  if (crop) box.appendChild(crop);
-  else box.textContent = editorRect ? "Image unavailable" : "No position selected";
-  $("editRect").disabled = !src;
+  const limit = Math.max(1, parseInt($("times").value, 10) || 1);
+  editorRects.slice(0, limit).forEach((rect, i) => {
+    const item = document.createElement("span"); item.className = "wb-rect-item";
+    const crop = src && window.AvatarianRects?.crop(src, rect, `Occurrence ${i + 1}`);
+    if (crop) item.appendChild(crop);
+    const edit = document.createElement("button"); edit.type = "button"; edit.className = "small"; edit.textContent = "edit";
+    edit.addEventListener("click", () => window.AvatarianRects.open(src, rect, next => {
+      editorRects[i] = next; updateRectPreview(); markDirty(); commitEditor(); refresh();
+    }));
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "small"; remove.textContent = "×"; remove.title = "Remove position";
+    remove.addEventListener("click", () => { editorRects.splice(i, 1); updateRectPreview(); markDirty(); commitEditor(); refresh(); });
+    item.append(edit, remove); box.appendChild(item);
+  });
+  if (!editorRects.length) box.textContent = src ? "No positions selected" : "Image unavailable";
+  $("editRect").disabled = !src || editorRects.length >= limit;
+  $("editRect").textContent = editorRects.length ? `+ add position (${editorRects.length}/${limit})` : "+ add position…";
 }
 
 function readEditor() {
@@ -107,7 +119,7 @@ function readEditor() {
     source: $("source").value,
     times: Math.max(1, parseInt($("times").value, 10) || 1),
     note: $("note").value.trim(),
-    ...(editorRect ? { rect: { ...editorRect } } : {}),
+    ...(editorRects.slice(0, Math.max(1, parseInt($("times").value, 10) || 1)).length ? { rects: editorRects.slice(0, Math.max(1, parseInt($("times").value, 10) || 1)).map(r => ({ ...r })) } : {}),
   };
 }
 
@@ -472,9 +484,17 @@ function renderEntryList() {
     btn.innerHTML = '<span class="entry-key"></span>'
       + '<span class="entry-flag"></span><span class="entry-blocks"></span>';
     btn.querySelector(".entry-key").textContent = entry.key || "(unnamed)";
-    btn.querySelector(".entry-flag").textContent =
-      contested ? "≠" : group.at.some(m => (m.entry.confidence || "certain") !== "certain")
-        ? "?" : "";
+    const marked = group.at.reduce((n, m) => n + (Array.isArray(m.entry.rects) ? m.entry.rects.length : (m.entry.rect ? 1 : 0)), 0);
+    const missingRect = marked < group.instances;
+    const flags = [contested ? "≠" : "",
+      group.at.some(m => (m.entry.confidence || "certain") !== "certain") ? "?" : "",
+      missingRect ? "▧" : ""].filter(Boolean);
+    btn.querySelector(".entry-flag").textContent = flags.join("");
+    btn.querySelector(".entry-flag").title = [
+      contested ? "Different transcriptions" : "",
+      group.at.some(m => (m.entry.confidence || "certain") !== "certain") ? "Unclear confidence" : "",
+      missingRect ? `${group.instances - marked} occurrence position(s) missing` : "",
+    ].filter(Boolean).join(" · ");
     const count = btn.querySelector(".entry-blocks");
     count.textContent = group.instances;
     count.title = `Seen ${group.instances} time`
@@ -957,7 +977,7 @@ function showProblems(problems) {
  * hidden check — a field in a closed panel is never the target.
  */
 let activeSoundField = null;
-let editorRect = null;
+let editorRects = [];
 
 function soundTarget() {
   if (activeSoundField && document.contains(activeSoundField)
@@ -1191,7 +1211,9 @@ function parseImport() {
       // Only ever ticked for a true duplicate, where there is nothing to
       // add and correcting the existing entry is the only sensible move.
       update: false,
-      rect: previous[index]?.rect || null,
+      rect: previous[index]?.word === guess
+        && previous[index]?.ipa?.join(" ") === w.ipa.join(" ")
+        ? previous[index].rect || null : null,
     };
     row.needsCheck = seedUnchanged(row);
     return row;
@@ -1476,7 +1498,7 @@ function renderImportRows() {
 /** What the button is actually about to do, counted rather than promised. */
 function importPlan() {
   const add = [], replace = [], blocked = [], unchecked = [], agreeing = [],
-        conflicting = [], merged = [];
+        conflicting = [];
   for (const row of importRows) {
     if (!row.word) { blocked.push(row); continue; }
     if (row.ipa.length % 2) { blocked.push(row); continue; }
@@ -1485,9 +1507,9 @@ function importPlan() {
     if (row.needsCheck && !row.checked) { unchecked.push(row); continue; }
 
     const kind = (row.relation || {}).kind;
-    // Not skipped and not lost — counted onto the row it repeats, which
-    // carries the total as `times`.
-    if (kind === "repeat") { merged.push(row); continue; }
+    // Keep repeated occurrences separate through marking; they fold into
+    // a counted entry with one rectangle per occurrence at commit time.
+    if (kind === "repeat") { add.push(row); continue; }
     // The only case with nothing to record. Everything else is a
     // sighting, and a sighting is always worth adding.
     if (kind === "duplicate") {
@@ -1499,18 +1521,17 @@ function importPlan() {
     if (kind === "conflict") conflicting.push(row);
     add.push(row);
   }
-  return { add, replace, blocked, unchecked, agreeing, conflicting, merged };
+  return { add, replace, blocked, unchecked, agreeing, conflicting };
 }
 
 function updateImportSummary() {
-  const { add, replace, blocked, unchecked, agreeing, conflicting, merged }
+  const { add, replace, blocked, unchecked, agreeing, conflicting }
     = importPlan();
   const bits = [];
   const fresh = add.length - agreeing.length - conflicting.length;
   if (fresh) bits.push(`${fresh} new`);
   if (agreeing.length) bits.push(`${agreeing.length} corroborating`);
   if (conflicting.length) bits.push(`${conflicting.length} conflicting`);
-  if (merged.length) bits.push(`${merged.length} counted onto a repeat`);
   if (replace.length) bits.push(`${replace.length} corrected`);
   if (unchecked.length) bits.push(`${unchecked.length} unchecked`);
   if (blocked.length) bits.push(`${blocked.length} skipped`);
@@ -1547,7 +1568,7 @@ function commitImport() {
   setCredit(source, $("impAuthor").value.trim());
   if (importImage && source.image && source.image !== importImage) {
     // Existing rectangles were measured against the old pixels.
-    for (const entry of state.entries) if (entry.source === name) delete entry.rect;
+    for (const entry of state.entries) if (entry.source === name) { delete entry.rect; delete entry.rects; }
   }
   if (importImage) source.image = importImage;
   state.sources[name] = source;
@@ -1574,7 +1595,21 @@ function commitImport() {
     const was = state.entries[row.relation.at];
     state.entries[row.relation.at] = { ...was, ...make(row) };
   }
-  for (const row of add) state.entries.push(make(row));
+  const folded = new Map();
+  for (const row of add) {
+    const key = corpusKey(row.word), spelling = row.ipa.join(" ");
+    const fingerprint = key + "\u0000" + spelling;
+    let entry = folded.get(fingerprint);
+    if (!entry) { entry = make(row); entry.times = 0; entry.rects = []; folded.set(fingerprint, entry); }
+    entry.times++;
+    if (row.rect) entry.rects.push({ ...row.rect });
+  }
+  for (const entry of folded.values()) {
+    if (entry.times === 1) delete entry.times;
+    if (!entry.rects.length) delete entry.rects;
+    delete entry.rect;
+    state.entries.push(entry);
+  }
 
   showProblems([]);
   markDirty();
@@ -2157,15 +2192,19 @@ function wire() {
   });
 
   $("imageZoom").addEventListener("input", applyZoom);
+  $("times").addEventListener("input", updateRectPreview);
   $("editRect").addEventListener("click", () => {
     const source = state.sources[$("source").value];
     if (!source?.image || !window.AvatarianRects) return;
-    window.AvatarianRects.open("/images/" + encodeURIComponent(source.image), editorRect, rect => {
-      editorRect = rect; updateRectPreview(); markDirty(); commitEditor(); refresh();
+    const limit = Math.max(1, parseInt($("times").value, 10) || 1);
+    if (editorRects.length >= limit) return;
+    window.AvatarianRects.open("/images/" + encodeURIComponent(source.image), null, rect => {
+      if (rect) editorRects.push(rect);
+      updateRectPreview(); markDirty(); commitEditor(); refresh();
     });
   });
   $("source").addEventListener("change", () => {
-    editorRect = null; updateRectPreview(); markDirty(); commitEditor(); refresh();
+    editorRects = []; updateRectPreview(); markDirty(); commitEditor(); refresh();
   });
   wireDropzone();
   wireImport();

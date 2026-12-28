@@ -14,3 +14,7 @@
 .av-rect-handle { position:absolute; width:10px; height:10px; margin:-5px; border:1px solid #342600; border-radius:50%; background:#ffcf38; }
 .av-rect-handle.h-nw {left:0;top:0;cursor:nwse-resize}.av-rect-handle.h-n {left:50%;top:0;cursor:ns-resize}.av-rect-handle.h-ne {left:100%;top:0;cursor:nesw-resize}.av-rect-handle.h-e {left:100%;top:50%;cursor:ew-resize}.av-rect-handle.h-se {left:100%;top:100%;cursor:nwse-resize}.av-rect-handle.h-s {left:50%;top:100%;cursor:ns-resize}.av-rect-handle.h-sw {left:0;top:100%;cursor:nesw-resize}.av-rect-handle.h-w {left:0;top:50%;cursor:ew-resize}
 .av-rect-foot { display:flex; gap:8px; align-items:center; padding-top:10px; }.av-rect-spacer {flex:1}.av-rect-foot button {font:inherit;font-size:.82rem;padding:6px 11px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);cursor:pointer}.av-rect-foot button.primary {background:var(--accent);color:var(--paper);border-color:var(--accent)}
+
+.wb-rect-item { display:inline-flex; align-items:center; gap:4px; margin:3px 6px 3px 0; vertical-align:middle; }
+.wb-rect-item .av-rect-crop { width:104px; }
+#pop .pop-source-only-cut { width: min(230px, 42vw); flex: 0 0 auto; }

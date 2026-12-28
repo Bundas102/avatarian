@@ -218,14 +218,15 @@ function validate(body) {
       if (!CONFIDENCE.has(conf)) {
         return `"${key}" has an unknown confidence "${conf}".`;
       }
-      if (e.rect != null) {
-        const r = e.rect;
-        if (!r || typeof r !== "object" || ["x", "y", "width", "height"].some(k => !Number.isFinite(r[k]))
-            || r.x < 0 || r.y < 0 || r.width <= 0 || r.height <= 0
-            || r.x + r.width > 1.000001 || r.y + r.height > 1.000001) {
-          return `"${key}" has an invalid source rectangle.`;
-        }
+      const rects = e.rects == null ? (e.rect ? [e.rect] : []) : e.rects;
+      if (!Array.isArray(rects) || rects.some(r => !r || typeof r !== "object"
+          || ["x", "y", "width", "height"].some(k => !Number.isFinite(r[k]))
+          || r.x < 0 || r.y < 0 || r.width <= 0 || r.height <= 0
+          || r.x + r.width > 1.000001 || r.y + r.height > 1.000001)) {
+        return `"${key}" has an invalid source rectangle.`;
       }
+      const times = parseInt(e.times, 10) || 1;
+      if (rects.length > times) return `"${key}" has more source rectangles than occurrences.`;
     }
 
     const image = src && src.image;
@@ -306,7 +307,11 @@ function buildStaged(body, request) {
       const times = parseInt(e.times, 10);
       if (Number.isInteger(times) && times > 1) out.times = times;
       if (e.note) out.note = String(e.note).trim();
-      if (e.rect) out.rect = { x: e.rect.x, y: e.rect.y, width: e.rect.width, height: e.rect.height };
+      if (e.rects != null && e.rects.length) {
+        out.rects = e.rects.map(r => ({ x: r.x, y: r.y, width: r.width, height: r.height }));
+      } else if (e.rect) {
+        out.rect = { x: e.rect.x, y: e.rect.y, width: e.rect.width, height: e.rect.height };
+      }
       return out;
     });
 

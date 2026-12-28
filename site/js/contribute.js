@@ -248,7 +248,9 @@ function parseImport() {
       fromCaption: !!known,
       suggestions,
       checked: importConfirmed.has(corpusKey(guess)),
-      rect: previous[index]?.rect || null,
+      rect: previous[index]?.word === guess
+        && previous[index]?.ipa?.join(" ") === w.ipa.join(" ")
+        ? previous[index].rect || null : null,
     };
     row.needsCheck = seedUnchanged(row);
     return row;
@@ -262,7 +264,8 @@ function parseImport() {
  * this session, and the shipped corpus.
  *
  *   repeat        the same word+spelling appeared earlier in THIS
- *                 transcription — counted there, not recorded twice.
+ *                 transcription — retained as its own row until every
+ *                 occurrence has a chance to receive a source rectangle.
  *   duplicate     already added this session with this spelling. Nothing
  *                 to add.
  *   attested      the shipped corpus already has this word. A fresh
@@ -516,7 +519,7 @@ function renderImportRows() {
 
 /** What the "add these" button is actually about to do. */
 function importPlan() {
-  const add = [], blocked = [], unchecked = [], merged = [];
+  const add = [], blocked = [], unchecked = [];
   for (const row of importRows) {
     if (!row.word) { blocked.push(row); continue; }
     if (slotCount(row.ipa) % 2) { blocked.push(row); continue; }
@@ -526,18 +529,17 @@ function importPlan() {
     }
     if (row.needsCheck && !row.checked) { unchecked.push(row); continue; }
     const kind = (row.relation || {}).kind;
-    if (kind === "repeat") { merged.push(row); continue; }
+    if (kind === "repeat") { add.push(row); continue; }
     if (kind === "duplicate") { blocked.push(row); continue; }
     add.push(row);
   }
-  return { add, blocked, unchecked, merged };
+  return { add, blocked, unchecked };
 }
 
 function updateImportSummary() {
-  const { add, blocked, unchecked, merged } = importPlan();
+  const { add, blocked, unchecked } = importPlan();
   const bits = [];
   if (add.length) bits.push(`${add.length} to add`);
-  if (merged.length) bits.push(`${merged.length} counted onto a repeat`);
   if (unchecked.length) bits.push(`${unchecked.length} unchecked`);
   if (blocked.length) bits.push(`${blocked.length} skipped`);
 
@@ -559,17 +561,28 @@ function commitImport() {
   const confidence = state.source.confidence;
   // No source name here — the Worker assigns a placeholder and the
   // maintainer names it at fold time, so entries carry no `source`.
-  const make = (row) => {
-    const key = corpusKey(row.word);
-    const entry = { key, spelling: row.ipa.join(" "), confidence };
-    if (row.word && row.word !== key) entry.gloss = row.word;
-    if (row.times > 1) entry.times = row.times;
-    if (row.rect) entry.rect = { ...row.rect };
-    return entry;
-  };
-
   const { add } = importPlan();
-  for (const row of add) state.entries.push(make(row));
+  // Rows stay separate through step 2 so every occurrence gets its own
+  // position. Only after marking do identical word+spelling rows fold into
+  // one sighting record with an explicit occurrence count and rect list.
+  const folded = new Map();
+  for (const row of add) {
+    const key = corpusKey(row.word), spelling = row.ipa.join(" ");
+    const fingerprint = key + "\u0000" + spelling;
+    let entry = folded.get(fingerprint);
+    if (!entry) {
+      entry = { key, spelling, confidence, times: 0, rects: [] };
+      if (row.word && row.word !== key) entry.gloss = row.word;
+      folded.set(fingerprint, entry);
+    }
+    entry.times++;
+    if (row.rect) entry.rects.push({ ...row.rect });
+  }
+  for (const entry of folded.values()) {
+    if (entry.times === 1) delete entry.times;
+    if (!entry.rects.length) delete entry.rects;
+    state.entries.push(entry);
+  }
 
   showProblems([]);
   // Clear the transcription but keep the source — the next thing is

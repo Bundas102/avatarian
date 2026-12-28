@@ -49,6 +49,20 @@ test("a normalized source rectangle passes and is preserved for promotion", asyn
   assert.deepEqual(submission.entries[0].rect, rect);
 });
 
+test("multiple occurrence rectangles pass validation and survive staging", async () => {
+  const { validate, buildStaged } = await load();
+  const rects = [
+    { x: 0.1, y: 0.2, width: 0.3, height: 0.15 },
+    { x: 0.5, y: 0.4, width: 0.2, height: 0.1 },
+  ];
+  const payload = { sources: [source({ entries: [{ key: "fire", spelling: "f aɪ ə ɹ", times: 2, rects }] })] };
+  assert.equal(validate(payload), null);
+  assert.match(validate({ sources: [source({ entries: [{ key: "fire", spelling: "f aɪ ə ɹ", times: 1, rects }] })] }), /more source rectangles than occurrences/);
+  const staged = buildStaged(payload, request);
+  const submission = JSON.parse(staged.items[0].submissionJson);
+  assert.deepEqual(submission.entries[0].rects, rects);
+});
+
 test("the pre-filter refuses the obvious junk", async () => {
   const { validate } = await load();
   assert.match(validate({}), /no images/);

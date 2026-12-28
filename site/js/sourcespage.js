@@ -9,6 +9,9 @@
 const CORPUS = window.AVATARIAN_CORPUS || { words: {}, sources: {} };
 const SOURCES = CORPUS.sources || {};
 const sourcePop = createSourcePopup(SOURCES, renderAvatarian);
+// The sources page popup contains only source crops, so let it size to those
+// crops rather than inheriting the wider metadata popup used elsewhere.
+sourcePop.main.classList.add("source-page-popup");
 
 // Where clicking a source takes you: the original post if it recorded a
 // URL, otherwise the reference image itself (shipped under site/sources/).
@@ -274,10 +277,10 @@ function sourceCard(id) {
       en.className = "sw-en" + (w.alt ? " is-alt" : "");
       en.textContent = w.label;
       chip.appendChild(en);
-      const popWord = { key: w.key, label: w.label, ipa: w.ipa, sources: [id], rects: w.rects || [] };
-      chip.addEventListener("mouseenter", () => sourcePop.show(chip, popWord));
+      const popWord = { key: w.key, label: w.label, ipa: w.ipa, sourceId: id, rects: w.rects || [] };
+      chip.addEventListener("mouseenter", () => sourcePop.showSource(chip, popWord));
       chip.addEventListener("mouseleave", sourcePop.hide);
-      chip.addEventListener("focus", () => sourcePop.show(chip, popWord));
+      chip.addEventListener("focus", () => sourcePop.showSource(chip, popWord));
       chip.addEventListener("blur", sourcePop.hide);
 
       grid.appendChild(chip);

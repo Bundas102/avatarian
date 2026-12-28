@@ -58,8 +58,12 @@
 #pop2 .p2-what { color: var(--muted); font-size: 0.78rem; margin-top: 4px; }
 #pop { width:min(440px,calc(100vw - 24px)); }
 #pop .pop-src { gap:9px; }
-#pop .pop-src > img { width:104px; height:104px; object-fit:contain; }
+#pop .pop-src > img { width:104px; height:104px; object-fit:cover; }
 #pop .pop-cut { width:104px; flex:0 0 auto; }
 #pop .pop-thumb { display:flex; flex-direction:column; gap:4px; }
 #pop .pop-thumb .pop-cut { width:54px; }
 #pop .av-rect-crop img { height:auto; max-width:none; border:0; border-radius:0; object-fit:fill; }
+
+/* Sources-page word popups contain crops only; size to their contents. */
+#pop.source-page-popup { width: max-content; max-width: calc(100vw - 16px); }
+#pop.source-page-popup .pop-source-only-cut { width: min(230px, calc(100vw - 40px)); }

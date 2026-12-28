@@ -52,7 +52,7 @@ INCOMING = ROOT / "corpus" / "incoming"
 # stray field, an injected key) is dropped rather than trusted — the
 # submission comes from a stranger, so it is copied field by field, not
 # spread wholesale.
-ENTRY_FIELDS = ("key", "spelling", "source", "confidence", "gloss", "times", "note", "rect")
+ENTRY_FIELDS = ("key", "spelling", "source", "confidence", "gloss", "times", "note", "rect", "rects")
 # `credit` is who read the Avatarian — carried through so the attribution
 # survives promotion. build_corpus preserves arbitrary source fields, so it
 # lands in attested.json untouched (the `_submission` metadata does not:

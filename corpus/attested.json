@@ -31,7 +31,7 @@
     "Edit this file, or use the workbench: python3 tools/corpus_server.py",
     "Then run: python3 tools/build_corpus.py",
     "",
-    "Each entry may also carry an optional `rect`: normalized x/y/width/height in its source image.",
+    "Each entry may also carry optional `rects`: a list of normalized x/y/width/height rectangles, one per marked occurrence. Legacy single `rect` values remain accepted.",
     "Coordinates are fractions from 0 to 1, measured from the image top-left."
   ],
   "sources": {
