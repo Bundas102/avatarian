@@ -135,13 +135,13 @@ input:focus, textarea:focus, select:focus {
 .dropzone {
   border: 1px dashed var(--line); border-radius: 8px;
   min-height: 150px; max-height: 52vh; overflow: auto;
-  display: flex; align-items: center; justify-content: center;
+  display: flex; align-items: flex-start; justify-content: flex-start;
   background: var(--surface); padding: 6px;
 }
 .dropzone.is-over { border-color: var(--accent); background: var(--hover); }
-.dropzone img { display: block; max-width: none; }
+.dropzone img { display: block; flex: 0 0 auto; max-width: none; }
 .dropzone-hint { color: var(--faint); font-size: 0.85rem; text-align: center;
-                 margin: 0; padding: 18px; }
+                 margin: auto; padding: 18px; }
 .zoom-ctl { display: flex; align-items: center; gap: 8px; font-size: 0.8rem;
             color: var(--muted); width: 100%; margin-top: 8px; }
 .zoom-ctl[hidden] { display: none; }
