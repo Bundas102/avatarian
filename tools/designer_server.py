@@ -90,6 +90,7 @@ ALT_LABEL = re.compile(r"^[a-z0-9]{1,16}$")
 SITE_FILES = {
     "js/manifest.js", "js/corpus.js", "js/render.js", "js/g2p.js",
     "js/sounds.js", "css/blocks.css", "js/blockgrid.js", "css/blockgrid.css",
+    "js/rect.js", "css/rect.css",
 }
 # The source images too (site/sources/*), for the block review's source
 # tabs: one plain filename, no subfolders, an image suffix.

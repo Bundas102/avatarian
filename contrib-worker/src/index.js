@@ -218,6 +218,14 @@ function validate(body) {
       if (!CONFIDENCE.has(conf)) {
         return `"${key}" has an unknown confidence "${conf}".`;
       }
+      if (e.rect != null) {
+        const r = e.rect;
+        if (!r || typeof r !== "object" || ["x", "y", "width", "height"].some(k => !Number.isFinite(r[k]))
+            || r.x < 0 || r.y < 0 || r.width <= 0 || r.height <= 0
+            || r.x + r.width > 1.000001 || r.y + r.height > 1.000001) {
+          return `"${key}" has an invalid source rectangle.`;
+        }
+      }
     }
 
     const image = src && src.image;
@@ -298,6 +306,7 @@ function buildStaged(body, request) {
       const times = parseInt(e.times, 10);
       if (Number.isInteger(times) && times > 1) out.times = times;
       if (e.note) out.note = String(e.note).trim();
+      if (e.rect) out.rect = { x: e.rect.x, y: e.rect.y, width: e.rect.width, height: e.rect.height };
       return out;
     });
 

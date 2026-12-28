@@ -305,3 +305,5 @@ input:focus, textarea:focus, select:focus {
 .drawpad-hit.is-flipped svg { transform: scaleY(-1); }
 .drawpad-close .drawpad-hit-code { color: var(--ok); }
 .drawpad-loose { opacity: 0.62; }
+.imp-position { display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-top:7px; }
+.imp-position .av-rect-crop { width:132px; }

@@ -21,10 +21,10 @@
  * workflow around them, trimmed to the one thing a stranger can do: read
  * a source and offer it.
  *
- * The image is PROVENANCE, not input. Nothing here reads its pixels — it
- * is sent so that "where did this spelling come from" still has an answer
- * in a year, which is the one thing every entry written before the
- * workbench existed is missing.
+ * The image is PROVENANCE and the visual reference for optional word
+ * rectangles. A person marks each position; the tool does not interpret
+ * pixels or infer spellings from them. The image is sent so that "where did
+ * this spelling come from" still has an answer in a year.
  */
 
 const $ = (id) => document.getElementById(id);
@@ -125,6 +125,9 @@ async function imageDropped(file) {
     reader.readAsDataURL(file);
   });
   state.image = { name: file.name || "source", mime: file.type, dataUrl, bytes: file.size };
+  // A rectangle belongs to this exact image; replacing the image invalidates
+  // every pending selection rather than silently carrying coordinates across.
+  for (const row of importRows) row.rect = null;
   const img = $("sourceImage");
   img.src = dataUrl;
   img.hidden = false;
@@ -233,8 +236,9 @@ let importConfirmed = new Set();
  * so is not something the reverse-decode should overrule.
  */
 function parseImport() {
+  const previous = importRows;
   const words = soundTextToWords($("impText").value);
-  importRows = words.map((w) => {
+  importRows = words.map((w, index) => {
     const known = (w.word || "").trim();
     const suggestions = suggestWords(w.ipa, 4);
     const guess = known || (suggestions[0]?.word ?? "");
@@ -244,6 +248,7 @@ function parseImport() {
       fromCaption: !!known,
       suggestions,
       checked: importConfirmed.has(corpusKey(guess)),
+      rect: previous[index]?.rect || null,
     };
     row.needsCheck = seedUnchanged(row);
     return row;
@@ -488,6 +493,20 @@ function renderImportRows() {
     paintFlags(row, flagBox);
     body.appendChild(flagBox);
 
+    const position = document.createElement("div");
+    position.className = "imp-position";
+    const mark = document.createElement("button");
+    mark.type = "button"; mark.className = "small";
+    mark.textContent = row.rect ? "edit position…" : "mark position…";
+    mark.disabled = !state.image;
+    mark.addEventListener("click", () => window.AvatarianRects?.open(state.image.dataUrl, row.rect, rect => {
+      row.rect = rect; renderImportRows();
+    }));
+    position.appendChild(mark);
+    const crop = window.AvatarianRects?.crop(state.image?.dataUrl, row.rect);
+    if (crop) position.appendChild(crop);
+    body.appendChild(position);
+
     el.append(art, body);
     box.appendChild(el);
   });
@@ -545,6 +564,7 @@ function commitImport() {
     const entry = { key, spelling: row.ipa.join(" "), confidence };
     if (row.word && row.word !== key) entry.gloss = row.word;
     if (row.times > 1) entry.times = row.times;
+    if (row.rect) entry.rect = { ...row.rect };
     return entry;
   };
 

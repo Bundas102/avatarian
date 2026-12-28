@@ -56,3 +56,10 @@
 #pop2 .p2-name { font-weight: 600; }
 #pop2 .p2-where { color: var(--muted-2); font-size: 0.74rem; }
 #pop2 .p2-what { color: var(--muted); font-size: 0.78rem; margin-top: 4px; }
+#pop { width:min(440px,calc(100vw - 24px)); }
+#pop .pop-src { gap:9px; }
+#pop .pop-src > img { width:104px; height:104px; object-fit:contain; }
+#pop .pop-cut { width:104px; flex:0 0 auto; }
+#pop .pop-thumb { display:flex; flex-direction:column; gap:4px; }
+#pop .pop-thumb .pop-cut { width:54px; }
+#pop .av-rect-crop img { height:auto; max-width:none; border:0; border-radius:0; object-fit:fill; }

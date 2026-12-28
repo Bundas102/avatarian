@@ -60,6 +60,13 @@ class Fold(unittest.TestCase):
         self.assertNotIn("submission-abc-1", out["sources"])
         self.assertEqual(out["entries"][-1]["source"], "reddit.7")
 
+    def test_a_source_rectangle_survives_submission_promotion(self):
+        rect = {"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.15}
+        sub = submission(entries=[{"key": "appa", "spelling": "ɑ ∅ p ∅ ɑ ∅",
+                                   "rect": rect, "source": "old"}])
+        out = pc.fold_submission(base(), sub)
+        self.assertEqual(out["entries"][-1]["rect"], rect)
+
     def test_only_known_fields_survive(self):
         out = pc.fold_submission(base(), submission())
         self.assertNotIn("evil", out["entries"][-1])

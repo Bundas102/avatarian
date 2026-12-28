@@ -8,6 +8,7 @@
 // --- the corpus ---------------------------------------------------------
 const CORPUS = window.AVATARIAN_CORPUS || { words: {}, sources: {} };
 const SOURCES = CORPUS.sources || {};
+const sourcePop = createSourcePopup(SOURCES, renderAvatarian);
 
 // Where clicking a source takes you: the original post if it recorded a
 // URL, otherwise the reference image itself (shipped under site/sources/).
@@ -32,11 +33,11 @@ function allSourcesOf(w) {
 // have written a losing alternate, and showing what IT wrote — rather than
 // the corpus's winner — is the whole point of a per-source view.
 function spellingInSource(w, id) {
-  if ((w.sources || []).includes(id)) return { ipa: w.ipa, alt: false };
+  if ((w.sources || []).includes(id)) return { ipa: w.ipa, alt: false, rects: w.rects || [] };
   for (const a of (w.alternates || [])) {
-    if ((a.sources || []).includes(id)) return { ipa: a.ipa, alt: true };
+    if ((a.sources || []).includes(id)) return { ipa: a.ipa, alt: true, rects: a.rects || [] };
   }
-  return { ipa: w.ipa, alt: false };
+  return { ipa: w.ipa, alt: false, rects: [] };
 }
 
 // Invert the corpus: source id -> the words read off it. A word can carry
@@ -273,6 +274,11 @@ function sourceCard(id) {
       en.className = "sw-en" + (w.alt ? " is-alt" : "");
       en.textContent = w.label;
       chip.appendChild(en);
+      const popWord = { key: w.key, label: w.label, ipa: w.ipa, sources: [id], rects: w.rects || [] };
+      chip.addEventListener("mouseenter", () => sourcePop.show(chip, popWord));
+      chip.addEventListener("mouseleave", sourcePop.hide);
+      chip.addEventListener("focus", () => sourcePop.show(chip, popWord));
+      chip.addEventListener("blur", sourcePop.hide);
 
       grid.appendChild(chip);
     });

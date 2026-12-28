@@ -62,11 +62,14 @@ function sourcePageHref(id) {
  * collapses to these, so `the` is two rows (two spellings), not six.
  */
 function spellingGroups(w) {
-  const groups = [{ ipa: w.ipa, sources: w.sources || [], count: w.count || 0 }];
+  const groups = [{ ipa: w.ipa, sources: w.sources || [], count: w.count || 0, rects: w.rects || [] }];
   for (const a of (w.alternates || [])) {
-    groups.push({ ipa: a.ipa, sources: a.sources || [], count: a.count || 0 });
+    groups.push({ ipa: a.ipa, sources: a.sources || [], count: a.count || 0, rects: a.rects || [] });
   }
   return groups;
+}
+function rectFor(rects, id) {
+  return (rects || []).find(item => item.source === id)?.rect || null;
 }
 
 /**
@@ -129,7 +132,7 @@ function popShowSub(thumb, id, w) {
 function popHideSub() { subHideTimer = setTimeout(() => POP_SUB.classList.remove("show"), 100); }
 
 // A source as a small clickable thumbnail of its reference image.
-function sourceThumb(id, w) {
+function sourceThumb(id, w, rects) {
   const s = POP_SOURCES[id] || {};
   // The thumbnail links to the source's card on the sources page.
   const href = sourcePageHref(id);
@@ -142,6 +145,8 @@ function sourceThumb(id, w) {
     img.src = "sources/" + encodeURIComponent(s.image);
     img.alt = id;
     el.appendChild(img);
+    const cut = window.AvatarianRects?.crop(img.src, rectFor(rects, id), `Word ${w.key} in ${id}`);
+    if (cut) { cut.classList.add("pop-cut"); el.appendChild(cut); }
   } else {
     el.textContent = id;
   }
@@ -176,7 +181,7 @@ function popBuild(w) {
       grp.appendChild(left);
       const thumbs = document.createElement("div");
       thumbs.className = "pop-thumbs";
-      for (const id of g.sources) thumbs.appendChild(sourceThumb(id, w));
+      for (const id of g.sources) thumbs.appendChild(sourceThumb(id, w, g.rects));
       grp.appendChild(thumbs);
       POP_MAIN.appendChild(grp);
     }
@@ -195,6 +200,8 @@ function popBuild(w) {
       img.src = "sources/" + encodeURIComponent(s.image);
       img.alt = "reference for " + id;
       row.appendChild(img);
+      const cut = window.AvatarianRects?.crop(img.src, rectFor(w.rects, id), `Word ${w.key} in ${id}`);
+      if (cut) { cut.classList.add("pop-cut"); row.appendChild(cut); }
     }
     const info = document.createElement("div");
     // The source name links to its card on the sources page; the post itself

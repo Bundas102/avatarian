@@ -248,9 +248,27 @@ def check(data):
                           f"not {times!r}")
             times = 1
 
+        rect = entry.get("rect")
+        if rect is not None:
+            valid_rect = (isinstance(rect, dict)
+                          and all(isinstance(rect.get(k), (int, float))
+                                  and not isinstance(rect.get(k), bool)
+                                  for k in ("x", "y", "width", "height")))
+            if valid_rect:
+                x, y, width, height = (rect[k] for k in ("x", "y", "width", "height"))
+                valid_rect = (0 <= x < 1 and 0 <= y < 1
+                              and 0 < width <= 1 and 0 < height <= 1
+                              and x + width <= 1.000001
+                              and y + height <= 1.000001)
+            if not valid_rect:
+                errors.append(f"{where}: rect must contain normalized x, y, width, height in the image")
+                rect = None
+            else:
+                rect = {k: float(rect[k]) for k in ("x", "y", "width", "height")}
         grouped.setdefault(key, []).append({
             "ipa": tokens,
             "source": source,
+            "rect": rect,
             "confidence": confidence,
             "times": times,
             "gloss": entry.get("gloss") or "",
@@ -415,6 +433,8 @@ def compile_record(sightings, source_order):
             "count": sum(s["times"] for s in group),
             "sources": [s["source"] for s in group],
             "confidence": best["confidence"],
+            "rects": [{"source": s["source"], "rect": s["rect"]}
+                      for s in group if s.get("rect")],
             "_order": min(source_order.get(s["source"], 10 ** 6) for s in group),
         })
 
@@ -451,7 +471,14 @@ def compile_record(sightings, source_order):
         # that attests the spelling actually being drawn.
         "source": winner["sources"][0],
     }
+    if winner["rects"]:
+        record["rects"] = winner["rects"]
     if alternates:
+        for alternate in alternates:
+            if alternate["rects"]:
+                pass
+            else:
+                del alternate["rects"]
         record["alternates"] = alternates
         record["contested"] = True
 

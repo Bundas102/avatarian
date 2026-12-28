@@ -39,6 +39,16 @@ test("a well-formed submission passes the pre-filter", async () => {
   assert.equal(validate({ source: s, entries: s.entries, image: s.image }), null);
 });
 
+test("a normalized source rectangle passes and is preserved for promotion", async () => {
+  const { validate, buildStaged } = await load();
+  const rect = { x: 0.1, y: 0.2, width: 0.3, height: 0.15 };
+  assert.equal(validate({ sources: [source({ entries: [{ key: "fire", spelling: "f aɪ ə ɹ", rect }] })] }), null);
+  assert.match(validate({ sources: [source({ entries: [{ key: "fire", spelling: "f aɪ ə ɹ", rect: { ...rect, x: 0.8 } }] })] }), /invalid source rectangle/);
+  const staged = buildStaged({ sources: [source({ entries: [{ key: "fire", spelling: "f aɪ ə ɹ", rect }] })] }, request);
+  const submission = JSON.parse(staged.items[0].submissionJson);
+  assert.deepEqual(submission.entries[0].rect, rect);
+});
+
 test("the pre-filter refuses the obvious junk", async () => {
   const { validate } = await load();
   assert.match(validate({}), /no images/);

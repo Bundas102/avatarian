@@ -1,0 +1,16 @@
+/* Shared attested-word source rectangle editor and crop previews. */
+.av-rect-crop { position:relative; display:inline-block; overflow:hidden; width:144px; max-width:100%; vertical-align:middle; background:var(--surface); border:1px solid var(--line); border-radius:5px; }
+.av-rect-crop img { position:absolute; max-width:none; height:auto; user-select:none; pointer-events:none; }
+.av-rect-modal { position:fixed; inset:0; z-index:1000; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,.72); }
+.av-rect-dialog { display:flex; flex-direction:column; width:min(1100px,96vw); max-height:94vh; padding:12px; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:10px; box-shadow:0 12px 48px #0008; }
+.av-rect-head { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; padding:2px 2px 10px; }
+.av-rect-head span { color:var(--muted); font-size:.8rem; }
+.av-rect-viewport { min-height:120px; overflow:auto; background:var(--surface); border:1px solid var(--line); border-radius:6px; }
+.av-rect-stage { position:relative; width:max-content; max-width:none; line-height:0; margin:0 auto; }
+.av-rect-stage>img { display:block; max-width:min(88vw,1060px); max-height:76vh; width:auto; height:auto; }
+.av-rect-overlay { position:absolute; inset:0; cursor:crosshair; touch-action:none; }
+.av-rect-selection { position:absolute; box-sizing:border-box; border:2px solid #ffcf38; background:#ffcf3820; cursor:move; }
+.av-rect-selection[hidden] { display:none; }
+.av-rect-handle { position:absolute; width:10px; height:10px; margin:-5px; border:1px solid #342600; border-radius:50%; background:#ffcf38; }
+.av-rect-handle.h-nw {left:0;top:0;cursor:nwse-resize}.av-rect-handle.h-n {left:50%;top:0;cursor:ns-resize}.av-rect-handle.h-ne {left:100%;top:0;cursor:nesw-resize}.av-rect-handle.h-e {left:100%;top:50%;cursor:ew-resize}.av-rect-handle.h-se {left:100%;top:100%;cursor:nwse-resize}.av-rect-handle.h-s {left:50%;top:100%;cursor:ns-resize}.av-rect-handle.h-sw {left:0;top:100%;cursor:nesw-resize}.av-rect-handle.h-w {left:0;top:50%;cursor:ew-resize}
+.av-rect-foot { display:flex; gap:8px; align-items:center; padding-top:10px; }.av-rect-spacer {flex:1}.av-rect-foot button {font:inherit;font-size:.82rem;padding:6px 11px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);cursor:pointer}.av-rect-foot button.primary {background:var(--accent);color:var(--paper);border-color:var(--accent)}

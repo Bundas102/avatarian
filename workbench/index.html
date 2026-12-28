@@ -6,6 +6,7 @@
 <title>Avatarian transcription workbench</title>
 <link rel="stylesheet" href="/site/css/blocks.css" />
 <link rel="stylesheet" href="css/workbench.css" />
+<link rel="stylesheet" href="/site/css/rect.css" />
 </head>
 <body>
 
@@ -195,9 +196,8 @@
 
     <div class="source-body">
       <div class="source-image-col">
-        <!-- Provenance, not input. Nothing here reads the pixels; the
-             image is stored so that "where did this spelling come from"
-             still has an answer in a year. -->
+        <!-- Provenance and visual reference. Word positions are marked
+             manually; the tool does not infer spellings from pixels. -->
         <div class="dropzone" id="dropzone">
           <img id="sourceImage" alt="" hidden />
           <p class="dropzone-hint" id="dropHint">Drop the reference image here
@@ -365,6 +365,11 @@ slot, so the block structure is still recorded.">*&nbsp;unreadable</button>
       <select id="source"></select>
     </label>
 
+    <div class="field source-rect-field">
+      <span class="field-label">Position on source image <span class="fine">— optional</span></span>
+      <div class="source-rect-controls"><button type="button" id="editRect" class="small">select position…</button><span id="rectPreview"></span></div>
+    </div>
+
     <label class="field">
       <span class="field-label">Note <span class="fine">— anything surprising
         about this spelling</span></span>
@@ -478,6 +483,7 @@ slot, so the block structure is still recorded.">*&nbsp;unreadable</button>
 <script src="/site/js/g2p.js"></script>
 <script src="/site/js/sounds.js"></script>
 <script src="/site/js/render.js"></script>
+<script src="/site/js/rect.js"></script>
 <script src="/site/js/recognise.js"></script>
 <script src="/site/js/reverse.js"></script>
 <script src="/site/js/draw.js"></script>

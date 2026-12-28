@@ -473,3 +473,5 @@ input:focus, textarea:focus, select:focus {
    corpus, which is the one thing the corpus exists to prevent. */
 .drawpad-close .drawpad-hit-code { color: var(--ok); }
 .drawpad-loose { opacity: 0.62; }
+.source-rect-controls { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.source-rect-controls .av-rect-crop { width:160px; }

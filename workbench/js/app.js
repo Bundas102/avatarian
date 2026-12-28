@@ -73,6 +73,7 @@ function blankEntry() {
 }
 
 function writeEditor(entry) {
+  editorRect = window.AvatarianRects?.clean(entry.rect) || null;
   $("key").value = entry.key || "";
   $("spelling").value = ipaToSpelling((entry.spelling || "").split(" ").filter(Boolean));
   $("gloss").value = entry.gloss || "";
@@ -80,9 +81,21 @@ function writeEditor(entry) {
   $("times").value = entry.times || 1;
   $("note").value = entry.note || "";
   renderSourceOptions(entry.source);
+  updateRectPreview();
   $("editorTitle").textContent = entry.key ? entry.key : "New entry";
   $("deleteEntry").hidden = state.index < 0;
   refresh();
+}
+
+function updateRectPreview() {
+  const box = $("rectPreview"); if (!box) return;
+  box.innerHTML = "";
+  const source = state.sources[$("source").value];
+  const src = source?.image ? "/images/" + encodeURIComponent(source.image) : null;
+  const crop = src && window.AvatarianRects?.crop(src, editorRect);
+  if (crop) box.appendChild(crop);
+  else box.textContent = editorRect ? "Image unavailable" : "No position selected";
+  $("editRect").disabled = !src;
 }
 
 function readEditor() {
@@ -94,6 +107,7 @@ function readEditor() {
     source: $("source").value,
     times: Math.max(1, parseInt($("times").value, 10) || 1),
     note: $("note").value.trim(),
+    ...(editorRect ? { rect: { ...editorRect } } : {}),
   };
 }
 
@@ -943,6 +957,7 @@ function showProblems(problems) {
  * hidden check — a field in a closed panel is never the target.
  */
 let activeSoundField = null;
+let editorRect = null;
 
 function soundTarget() {
   if (activeSoundField && document.contains(activeSoundField)
@@ -1157,8 +1172,9 @@ function closeImport() {
  * so is not something the reverse-decode should be allowed to overrule.
  */
 function parseImport() {
+  const previous = importRows;
   const words = soundTextToWords($("impText").value);
-  importRows = words.map((w) => {
+  importRows = words.map((w, index) => {
     const known = (w.word || "").trim();
     const suggestions = suggestWords(w.ipa, 4);
     const guess = known || (suggestions[0]?.word ?? "");
@@ -1175,6 +1191,7 @@ function parseImport() {
       // Only ever ticked for a true duplicate, where there is nothing to
       // add and correcting the existing entry is the only sensible move.
       update: false,
+      rect: previous[index]?.rect || null,
     };
     row.needsCheck = seedUnchanged(row);
     return row;
@@ -1437,6 +1454,18 @@ function renderImportRows() {
     paintFlags(row, flagBox);
     body.appendChild(flagBox);
 
+    const position = document.createElement("div"); position.className = "imp-position";
+    const mark = document.createElement("button"); mark.type = "button"; mark.className = "small";
+    mark.textContent = row.rect ? "edit position…" : "mark position…";
+    mark.disabled = !importImage;
+    mark.addEventListener("click", () => window.AvatarianRects?.open("/images/" + encodeURIComponent(importImage), row.rect, rect => {
+      row.rect = rect; renderImportRows();
+    }));
+    position.appendChild(mark);
+    const cut = window.AvatarianRects?.crop(importImage ? "/images/" + encodeURIComponent(importImage) : null, row.rect);
+    if (cut) position.appendChild(cut);
+    body.appendChild(position);
+
     el.append(art, body);
     box.appendChild(el);
   });
@@ -1516,6 +1545,10 @@ function commitImport() {
   source.what = $("impWhat").value.trim();
   source.where = $("impWhere").value.trim();
   setCredit(source, $("impAuthor").value.trim());
+  if (importImage && source.image && source.image !== importImage) {
+    // Existing rectangles were measured against the old pixels.
+    for (const entry of state.entries) if (entry.source === name) delete entry.rect;
+  }
   if (importImage) source.image = importImage;
   state.sources[name] = source;
 
@@ -1529,6 +1562,7 @@ function commitImport() {
     // Written out only when it says something. `times: 1` on every entry
     // would be noise in the file and in its diffs.
     if (row.times > 1) entry.times = row.times;
+    if (row.rect) entry.rect = { ...row.rect };
     return entry;
   };
 
@@ -1646,6 +1680,8 @@ async function fetchInstagram() {
     const body = await res.json();
     if (body.error) { note.textContent = ""; showProblems([body.error]); return; }
     importImage = body.file;
+    for (const row of importRows) row.rect = null;
+    renderImportRows();
     const img = $("impImage");
     img.src = "/images/" + body.file + "?t=" + Date.now();
     img.hidden = false;
@@ -1674,6 +1710,8 @@ async function importDropped(file) {
   const stored = await storeImage(file, $("impName").value);
   if (!stored) return;
   importImage = stored;
+  for (const row of importRows) row.rect = null;
+  renderImportRows();
   const img = $("impImage");
   img.src = "/images/" + stored + "?t=" + Date.now();
   img.hidden = false;
@@ -2119,6 +2157,16 @@ function wire() {
   });
 
   $("imageZoom").addEventListener("input", applyZoom);
+  $("editRect").addEventListener("click", () => {
+    const source = state.sources[$("source").value];
+    if (!source?.image || !window.AvatarianRects) return;
+    window.AvatarianRects.open("/images/" + encodeURIComponent(source.image), editorRect, rect => {
+      editorRect = rect; updateRectPreview(); markDirty(); commitEditor(); refresh();
+    });
+  });
+  $("source").addEventListener("change", () => {
+    editorRect = null; updateRectPreview(); markDirty(); commitEditor(); refresh();
+  });
   wireDropzone();
   wireImport();
 
