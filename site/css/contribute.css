@@ -307,3 +307,11 @@ input:focus, textarea:focus, select:focus {
 .drawpad-loose { opacity: 0.62; }
 .imp-position { display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-top:7px; }
 .imp-position .av-rect-crop { width:132px; }
+
+/* Keep source-position overlays registered to the displayed source image. */
+.source-marked-image { position:relative; display:block; flex:0 0 auto; line-height:0; max-width:none; }
+.wb-source-rect-layer { position:absolute; inset:0; pointer-events:none; }
+.wb-source-rect { position:absolute; box-sizing:border-box; border:2px solid; background:transparent; }
+.wb-source-rect.is-green { border-color:#28b463; background:#28b46320; }
+.wb-source-rect.is-blue { border-color:#3988e8; background:#3988e820; }
+.wb-show-rects { display:flex; align-items:center; gap:6px; margin-top:5px; font-size:.8rem; color:var(--muted); }

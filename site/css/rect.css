@@ -18,3 +18,13 @@
 .wb-rect-item { display:inline-flex; align-items:center; gap:4px; margin:3px 6px 3px 0; vertical-align:middle; }
 .wb-rect-item .av-rect-crop { width:104px; }
 #pop .pop-source-only-cut { width: min(230px, 42vw); flex: 0 0 auto; }
+.av-rect-zoom { display:flex; align-items:center; gap:7px; margin-left:auto; color:var(--muted); font-size:.8rem; }
+.av-rect-zoom input { width:150px; }
+.av-rect-zoom output { min-width:3.2em; text-align:right; }
+.av-rect-context { position:absolute; inset:0; pointer-events:none; }
+.av-rect-context-box { position:absolute; box-sizing:border-box; border:2px solid; background:transparent; }
+.av-rect-context-box.is-green { border-color:#28b463; background:#28b46320; }
+.av-rect-context-box.is-blue { border-color:#3988e8; background:#3988e820; }
+
+.av-rect-context-box.is-yellow { border-color:#ffcf38; background:#ffcf3820; }
+.av-rect-context-toggle { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:.8rem; white-space:nowrap; }

@@ -107,6 +107,23 @@ function readSourceFields() {
 // The reference image (kept in memory, sent with the submission)
 // ---------------------------------------------------------------------
 
+function renderContribRectOverlay() {
+  const layer = $("contribRectOverlay"); if (!layer) return;
+  layer.innerHTML = "";
+  const visible = $("showContribRects")?.checked !== false;
+  layer.hidden = !visible || !state.image;
+  if (!visible || !state.image) return;
+  const marks = [
+    ...state.entries.flatMap(e => (Array.isArray(e.rects) ? e.rects : (e.rect ? [e.rect] : [])).map(rect => ({rect,color:"blue"}))),
+    ...importRows.flatMap(row => row.rect ? [{rect:row.rect,color:"green"}] : []),
+  ];
+  for (const item of marks) {
+    const r = window.AvatarianRects?.clean(item.rect); if (!r) continue;
+    const mark = document.createElement("span"); mark.className = `wb-source-rect is-${item.color}`;
+    mark.style.left = `${r.x*100}%`; mark.style.top = `${r.y*100}%`; mark.style.width = `${r.width*100}%`; mark.style.height = `${r.height*100}%`; layer.appendChild(mark);
+  }
+}
+
 async function imageDropped(file) {
   if (!IMAGE_TYPES[file.type]) {
     showProblems([`${file.type || "that file"} is not an image type this `
@@ -135,14 +152,28 @@ async function imageDropped(file) {
   $("imageName").textContent =
     `${file.name || "image"} · ${(file.size / 1024).toFixed(0)} KB`;
   applyZoom();
+  renderContribRectOverlay();
   showProblems([]);
   updateSubmit();
 }
 
 function applyZoom() {
   const img = $("sourceImage");
-  img.style.width = $("imageZoom").value + "%";
+  const frame = img.closest(".source-marked-image");
+  const dropzone = $("dropzone");
   $("imageZoom").closest(".zoom-ctl").hidden = img.hidden;
+  if (img.hidden || !img.naturalWidth || !dropzone) return;
+
+  // Size the image and its overlay from the same explicit pixel width.
+  // A percentage width on the image used to be capped by the wrapper's
+  // max-width, while the image itself overflowed it at higher zoom levels.
+  // That made the rectangles scale against the wrapper rather than the image.
+  const fitWidth = Math.min(dropzone.clientWidth, img.naturalWidth);
+  const zoom = Number($("imageZoom").value) || 100;
+  const renderedWidth = Math.max(1, fitWidth * zoom / 100);
+  frame.style.width = `${renderedWidth}px`;
+  img.style.width = `${renderedWidth}px`;
+  renderContribRectOverlay();
 }
 
 // ---------------------------------------------------------------------
@@ -502,9 +533,16 @@ function renderImportRows() {
     mark.type = "button"; mark.className = "small";
     mark.textContent = row.rect ? "edit position…" : "mark position…";
     mark.disabled = !state.image;
-    mark.addEventListener("click", () => window.AvatarianRects?.open(state.image.dataUrl, row.rect, rect => {
-      row.rect = rect; renderImportRows();
-    }));
+    mark.addEventListener("click", () => {
+      const contextRects = [
+        ...importRows.filter(other => other !== row && other.rect).map(other => ({ rect: other.rect, color: "green" })),
+        ...state.entries.flatMap(entry => (Array.isArray(entry.rects) ? entry.rects : (entry.rect ? [entry.rect] : []))
+          .map(rect => ({ rect, color: "blue" }))),
+      ];
+      window.AvatarianRects?.open(state.image.dataUrl, row.rect, rect => {
+        row.rect = rect; renderImportRows(); renderContribRectOverlay();
+      }, { contextRects });
+    });
     position.appendChild(mark);
     const crop = window.AvatarianRects?.crop(state.image?.dataUrl, row.rect);
     if (crop) position.appendChild(crop);
@@ -515,6 +553,7 @@ function renderImportRows() {
   });
 
   updateImportSummary();
+  renderContribRectOverlay();
 }
 
 /** What the "add these" button is actually about to do. */
@@ -606,6 +645,7 @@ function commitImport() {
 function clearWorkingImage() {
   state.image = null;
   state.entries = [];
+  renderContribRectOverlay();
   state.source.what = "";
   state.source.where = "";
   const img = $("sourceImage");
@@ -886,6 +926,8 @@ function wire() {
     if (item) imageDropped(item.getAsFile());
   });
   $("imageZoom").addEventListener("input", applyZoom);
+  $("sourceImage").addEventListener("load", applyZoom);
+  $("showContribRects")?.addEventListener("change", renderContribRectOverlay);
 
   // Transcription.
   $("impDerive").addEventListener("click", deriveFromEnglish);

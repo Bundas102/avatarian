@@ -82,9 +82,23 @@ function writeEditor(entry) {
   $("note").value = entry.note || "";
   renderSourceOptions(entry.source);
   updateRectPreview();
+  renderSourceRectOverlay();
   $("editorTitle").textContent = entry.key ? entry.key : "New entry";
   $("deleteEntry").hidden = state.index < 0;
   refresh();
+}
+
+function editorContextRects(excludeEditorIndex = -1) {
+  const source = $("source").value;
+  const key = corpusKey($("key").value.trim());
+  const context = editorRects.flatMap((rect, index) => index === excludeEditorIndex ? [] : [{ rect, color: "green" }]);
+  state.entries.forEach((entry, index) => {
+    if (entry.source !== source || index === state.index) return;
+    const color = key && corpusKey(entry.key) === key ? "green" : "blue";
+    const rects = Array.isArray(entry.rects) ? entry.rects : (entry.rect ? [entry.rect] : []);
+    rects.forEach(rect => context.push({ rect, color }));
+  });
+  return context;
 }
 
 function updateRectPreview() {
@@ -100,7 +114,7 @@ function updateRectPreview() {
     const edit = document.createElement("button"); edit.type = "button"; edit.className = "small"; edit.textContent = "edit";
     edit.addEventListener("click", () => window.AvatarianRects.open(src, rect, next => {
       editorRects[i] = next; updateRectPreview(); markDirty(); commitEditor(); refresh();
-    }));
+    }, { contextRects: editorContextRects(i) }));
     const remove = document.createElement("button"); remove.type = "button"; remove.className = "small"; remove.textContent = "×"; remove.title = "Remove position";
     remove.addEventListener("click", () => { editorRects.splice(i, 1); updateRectPreview(); markDirty(); commitEditor(); refresh(); });
     item.append(edit, remove); box.appendChild(item);
@@ -204,7 +218,7 @@ function renderDuplicate() {
     if (state.index >= 0) state.entries.splice(state.index, 1);
     state.index = -1;
     const to = state.entries.findIndex(e => (e.key || "").toLowerCase() === full);
-    if (to >= 0) openEntry(to, false);
+    if (to >= 0) openEntry(to, false, true);
   };
 }
 
@@ -257,7 +271,7 @@ function renderSightings() {
     meta.querySelector(".sighting-codes").textContent = ipaToSpelling(tokens);
 
     btn.append(art, meta);
-    btn.addEventListener("click", () => openEntry(index));
+    btn.addEventListener("click", () => openEntry(index, true, true));
     li.appendChild(btn);
     list.appendChild(li);
   }
@@ -501,10 +515,11 @@ function renderEntryList() {
       + `${group.instances === 1 ? "" : "s"}, in `
       + `${group.sources.length} source${group.sources.length === 1 ? "" : "s"}`
       + (contested ? ` — and they do not agree on the spelling` : "");
-    btn.addEventListener("click", () => openEntry(group.at[0].index));
+    btn.addEventListener("click", () => openEntry(group.at[0].index, true, true));
     li.appendChild(btn);
     list.appendChild(li);
   });
+  renderSourceRectOverlay();
 
   const words = new Set(state.entries.map(e => corpusKey(e.key))).size;
   const sightings = state.entries.reduce((n, e) => n + (e.times || 1), 0);
@@ -701,11 +716,53 @@ function showSource(name) {
   applyZoom();
 }
 
+function renderSourceRectOverlay() {
+  const layer = $("sourceRectOverlay");
+  if (!layer) return;
+  layer.innerHTML = "";
+  const show = $("showSourceRects")?.checked !== false;
+  const sourceName = state.sourceView || $("source").value;
+  const selectedEntry = state.index >= 0 && !$("editor").hidden ? state.entries[state.index] : null;
+  const selectedKey = selectedEntry?.source === sourceName ? corpusKey(selectedEntry.key) : "";
+  layer.hidden = !show;
+  if (!show) return;
+  state.entries.forEach(entry => {
+    if (entry.source !== sourceName) return;
+    const color = selectedKey && corpusKey(entry.key) === selectedKey ? "green" : "blue";
+    const rects = Array.isArray(entry.rects) ? entry.rects : (entry.rect ? [entry.rect] : []);
+    rects.forEach(rect => {
+      const r = window.AvatarianRects?.clean(rect); if (!r) return;
+      const mark = document.createElement("span");
+      mark.className = `wb-source-rect is-${color}`;
+      mark.style.left = `${r.x * 100}%`; mark.style.top = `${r.y * 100}%`;
+      mark.style.width = `${r.width * 100}%`; mark.style.height = `${r.height * 100}%`;
+      layer.appendChild(mark);
+    });
+  });
+}
+
 function applyZoom() {
   const img = $("sourceImage");
-  img.style.width = $("imageZoom").value + "%";
+  const frame = img.closest(".source-marked-image");
+  const dropzone = $("dropzone");
+  // Size the image and its overlay from the same explicit pixel width.
+  // A percentage width on the image used to be capped by the wrapper's
+  // max-width, while the image itself overflowed it at higher zoom levels.
+  // That made the rectangles scale against the wrapper rather than the image.
+  if (!img.hidden && img.naturalWidth && dropzone) {
+    const fitWidth = Math.min(dropzone.clientWidth, img.naturalWidth);
+    const zoom = Number($("imageZoom").value) || 100;
+    const renderedWidth = Math.max(1, fitWidth * zoom / 100);
+    if (frame) frame.style.width = `${renderedWidth}px`;
+    img.style.width = `${renderedWidth}px`;
+    img.style.maxWidth = "none";
+  } else {
+    if (frame) frame.style.width = "";
+    img.style.width = "";
+  }
   // Nothing to zoom until something is filed.
   $("imageZoom").closest(".zoom-ctl").hidden = img.hidden;
+  renderSourceRectOverlay();
 }
 
 // ---------------------------------------------------------------------
@@ -716,9 +773,12 @@ function applyZoom() {
  * `commit` is false only when the editor holds something we are
  * deliberately throwing away — folding it back in first is exactly what
  * we are trying to avoid.
+ * `closeSource` is true when we open a word in another source, closing
+ * the old source since it is no longer relevant
  */
-function openEntry(i, commit = true) {
+function openEntry(i, commit = true, closeSource = false) {
   if (commit) commitEditor();
+  if (closeSource && state.sourceView) closeSourceView();
   // Picking an entry means you want to refine it, so leave the import
   // panel rather than hiding the thing you just asked to see.
   closeImport();
@@ -1154,6 +1214,8 @@ function addMoreToSource(name) {
     $("impDropHint").hidden = false;
   }
 
+  renderImportRectOverlay();
+
   // A blank line to read — the source metadata is what we are keeping, not
   // the last transcription.
   $("impText").value = "";
@@ -1372,6 +1434,23 @@ function paintFlags(row, into) {
   }
 }
 
+function renderImportRectOverlay() {
+  const layer = $("impRectOverlay"); if (!layer) return;
+  layer.innerHTML = "";
+  const visible = $("showImpRects")?.checked !== false;
+  layer.hidden = !visible || !importImage;
+  if (!visible || !importImage) return;
+  const marks = [
+    ...state.entries.filter(e => e.source === $("impName").value.trim()).flatMap(e => (Array.isArray(e.rects) ? e.rects : (e.rect ? [e.rect] : [])).map(rect => ({rect,color:"blue"}))),
+    ...importRows.flatMap(row => row.rect ? [{rect:row.rect,color:"green"}] : []),
+  ];
+  for (const item of marks) {
+    const r = window.AvatarianRects?.clean(item.rect); if (!r) continue;
+    const mark = document.createElement("span"); mark.className = `wb-source-rect is-${item.color}`;
+    mark.style.left = `${r.x*100}%`; mark.style.top = `${r.y*100}%`; mark.style.width = `${r.width*100}%`; mark.style.height = `${r.height*100}%`; layer.appendChild(mark);
+  }
+}
+
 function renderImportRows() {
   const box = $("impRows");
   box.innerHTML = "";
@@ -1480,9 +1559,16 @@ function renderImportRows() {
     const mark = document.createElement("button"); mark.type = "button"; mark.className = "small";
     mark.textContent = row.rect ? "edit position…" : "mark position…";
     mark.disabled = !importImage;
-    mark.addEventListener("click", () => window.AvatarianRects?.open("/images/" + encodeURIComponent(importImage), row.rect, rect => {
-      row.rect = rect; renderImportRows();
-    }));
+    mark.addEventListener("click", () => {
+      const name = $("impName").value.trim();
+      const contextRects = [
+        ...state.entries.filter(e => e.source === name).flatMap(e => (Array.isArray(e.rects) ? e.rects : (e.rect ? [e.rect] : [])).map(rect => ({rect,color:"blue"}))),
+        ...importRows.filter(other => other !== row && other.rect).map(other => ({rect:other.rect,color:"green"})),
+      ];
+      window.AvatarianRects?.open("/images/" + encodeURIComponent(importImage), row.rect, rect => {
+        row.rect = rect; renderImportRows(); renderImportRectOverlay();
+      }, { contextRects });
+    });
     position.appendChild(mark);
     const cut = window.AvatarianRects?.crop(importImage ? "/images/" + encodeURIComponent(importImage) : null, row.rect);
     if (cut) position.appendChild(cut);
@@ -1493,6 +1579,7 @@ function renderImportRows() {
   });
 
   updateImportSummary();
+  renderImportRectOverlay();
 }
 
 /** What the button is actually about to do, counted rather than promised. */
@@ -2192,6 +2279,10 @@ function wire() {
   });
 
   $("imageZoom").addEventListener("input", applyZoom);
+  $("showSourceRects")?.addEventListener("change", renderSourceRectOverlay);
+  $("showImpRects")?.addEventListener("change", renderImportRectOverlay);
+  $("impImage")?.addEventListener("load", renderImportRectOverlay);
+  $("sourceImage").addEventListener("load", renderSourceRectOverlay);
   $("times").addEventListener("input", updateRectPreview);
   $("editRect").addEventListener("click", () => {
     const source = state.sources[$("source").value];
@@ -2201,10 +2292,26 @@ function wire() {
     window.AvatarianRects.open("/images/" + encodeURIComponent(source.image), null, rect => {
       if (rect) editorRects.push(rect);
       updateRectPreview(); markDirty(); commitEditor(); refresh();
-    });
+    }, { contextRects: editorContextRects() });
   });
   $("source").addEventListener("change", () => {
-    editorRects = []; updateRectPreview(); markDirty(); commitEditor(); refresh();
+    // The source selector changes the evidence image as well as the
+    // entry's source reference. Keep the source-view context in step with
+    // it; otherwise its old name wins in renderSourceRectOverlay() and
+    // rectangles from the previous source remain over the new image.
+    const name = $("source").value;
+    editorRects = [];
+    if (state.sourceView) state.sourceView = name;
+    updateRectPreview();
+    markDirty();
+    commitEditor();
+    showSource(name);
+    if (state.sourceView) {
+      renderSourceView();
+      renderSourceList();
+    }
+    renderSourceRectOverlay();
+    refresh();
   });
   wireDropzone();
   wireImport();

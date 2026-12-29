@@ -123,10 +123,11 @@
   </div>
 
   <div class="dropzone" id="impDrop">
-    <img id="impImage" alt="" hidden />
+    <span class="source-marked-image"><img id="impImage" alt="" hidden /><span id="impRectOverlay" class="wb-source-rect-layer" hidden></span></span>
     <p class="dropzone-hint" id="impDropHint">Drop the reference image here,
       or paste it.</p>
   </div>
+  <label class="wb-show-rects"><input type="checkbox" id="showImpRects" checked /> show word positions</label>
 
   <!-- Or pull it straight from an Instagram post. The slide comes from the
        URL's img_index (or the box), so no copy-paste of the picture. -->
@@ -199,13 +200,14 @@
         <!-- Provenance and visual reference. Word positions are marked
              manually; the tool does not infer spellings from pixels. -->
         <div class="dropzone" id="dropzone">
-          <img id="sourceImage" alt="" hidden />
+          <span class="source-marked-image"><img id="sourceImage" alt="" hidden /><span id="sourceRectOverlay" class="wb-source-rect-layer" hidden></span></span>
           <p class="dropzone-hint" id="dropHint">Drop the reference image here
             to file it against this source.</p>
         </div>
         <label class="zoom-ctl">zoom
           <input type="range" id="imageZoom" min="100" max="400" step="10" value="100" />
         </label>
+        <label class="wb-show-rects"><input type="checkbox" id="showSourceRects" checked /> show word positions</label>
       </div>
 
     <div id="sourceFields" class="source-fields-col" hidden>

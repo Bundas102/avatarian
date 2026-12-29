@@ -475,3 +475,9 @@ input:focus, textarea:focus, select:focus {
 .drawpad-loose { opacity: 0.62; }
 .source-rect-controls { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .source-rect-controls .av-rect-crop { width:160px; }
+.source-marked-image { position:relative; display:inline-block; line-height:0; max-width:none; }
+.wb-source-rect-layer { position:absolute; inset:0; pointer-events:none; }
+.wb-source-rect { position:absolute; box-sizing:border-box; border:2px solid; background:transparent; }
+.wb-source-rect.is-green { border-color:#28b463; background:#28b46320; }
+.wb-source-rect.is-blue { border-color:#3988e8; background:#3988e820; }
+.wb-show-rects { display:flex; align-items:center; gap:6px; margin-top:5px; font-size:.8rem; color:var(--muted); }

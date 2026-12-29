@@ -33,7 +33,7 @@
     return box;
   }
   let modal = null;
-  function open(src, initial, onSave) {
+  function open(src, initial, onSave, options = {}) {
     if (!src) return;
     if (modal) modal.remove();
     const rootEl = document.createElement("div"); rootEl.className = "av-rect-modal";
@@ -42,12 +42,21 @@
     const title = document.createElement("strong"); title.textContent = "Select word position";
     const help = document.createElement("span"); help.textContent = "Drag to draw · drag the outline to move · drag a handle to resize";
     head.append(title, help);
+    const contextToggleLabel = document.createElement("label"); contextToggleLabel.className = "av-rect-context-toggle";
+    const contextToggle = document.createElement("input"); contextToggle.type = "checkbox"; contextToggle.checked = options.showContext !== false;
+    contextToggleLabel.append(contextToggle, document.createTextNode(" show other positions")); head.appendChild(contextToggleLabel);
+    const zoomLabel = document.createElement("label"); zoomLabel.className = "av-rect-zoom";
+    zoomLabel.append(document.createTextNode("Zoom "));
+    const zoom = document.createElement("input"); zoom.type = "range"; zoom.min = "100"; zoom.max = "400"; zoom.step = "10"; zoom.value = "100";
+    const zoomValue = document.createElement("output"); zoomValue.textContent = "100%";
+    zoomLabel.append(zoom, zoomValue); head.appendChild(zoomLabel);
     const viewport = document.createElement("div"); viewport.className = "av-rect-viewport";
     const stage = document.createElement("div"); stage.className = "av-rect-stage";
     const img = document.createElement("img"); img.src = src; img.alt = "Source image"; img.draggable = false;
     const overlay = document.createElement("div"); overlay.className = "av-rect-overlay";
+    const contextLayer = document.createElement("div"); contextLayer.className = "av-rect-context";
     const selection = document.createElement("div"); selection.className = "av-rect-selection";
-    overlay.appendChild(selection); stage.append(img, overlay); viewport.appendChild(stage);
+    overlay.append(contextLayer, selection); stage.append(img, overlay); viewport.appendChild(stage);
     const foot = document.createElement("footer"); foot.className = "av-rect-foot";
     const reset = document.createElement("button"); reset.type = "button"; reset.textContent = "Clear selection";
     const spacer = document.createElement("span"); spacer.className = "av-rect-spacer";
@@ -58,6 +67,14 @@
     let rect = clean(initial), drag = null;
     function paint() {
       selection.innerHTML = "";
+      contextLayer.innerHTML = "";
+      for (const item of (contextToggle.checked ? (options.contextRects || []) : [])) {
+        const r = clean(item.rect); if (!r) continue;
+        const mark = document.createElement("span"); mark.className = `av-rect-context-box is-${item.color === "green" ? "green" : item.color === "yellow" ? "yellow" : "blue"}`;
+        mark.style.left = `${r.x * 100}%`; mark.style.top = `${r.y * 100}%`;
+        mark.style.width = `${r.width * 100}%`; mark.style.height = `${r.height * 100}%`;
+        contextLayer.appendChild(mark);
+      }
       if (!rect) { selection.hidden = true; save.disabled = true; reset.disabled = true; return; }
       selection.hidden = false; save.disabled = false; reset.disabled = false;
       selection.style.left = `${rect.x * 100}%`; selection.style.top = `${rect.y * 100}%`;
@@ -66,6 +83,7 @@
         const el = document.createElement("i"); el.className = `av-rect-handle h-${h}`; el.dataset.handle = h; selection.appendChild(el);
       }
     }
+    contextToggle.addEventListener("change", paint);
     const close = () => { rootEl.remove(); if (modal === rootEl) modal = null; };
     function coords(e) {
       const b = img.getBoundingClientRect();
@@ -101,14 +119,22 @@
     rootEl.addEventListener("click",e=>{if(e.target===rootEl)close();});
     const esc=e=>{if(e.key==="Escape"&&modal===rootEl){close();document.removeEventListener("keydown",esc,true);}};
     document.addEventListener("keydown",esc,true);
+    let baseWidth = 0;
     const sizeStage = () => {
+      if (!img.naturalWidth) return;
+      if (!baseWidth) baseWidth = img.clientWidth;
+      const scale = Number(zoom.value) / 100;
+      img.style.maxWidth = "none";
+      img.style.maxHeight = "none";
+      img.style.width = `${baseWidth * scale}px`;
       stage.style.width = img.clientWidth + "px";
       stage.style.height = img.clientHeight + "px";
+      zoomValue.textContent = `${zoom.value}%`;
       paint();
     };
+    zoom.addEventListener("input", sizeStage);
     img.addEventListener("load", sizeStage);
     if (img.complete && img.naturalWidth) sizeStage();
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(sizeStage).observe(img);
     paint();
   }
   root.AvatarianRects = { clean, crop, open };
