@@ -35,12 +35,20 @@ function allSourcesOf(w) {
 // uncontested word that is just w.ipa; for a contested one the source may
 // have written a losing alternate, and showing what IT wrote — rather than
 // the corpus's winner — is the whole point of a per-source view.
-function spellingInSource(w, id) {
-  if ((w.sources || []).includes(id)) return { ipa: w.ipa, alt: false, rects: w.rects || [] };
-  for (const a of (w.alternates || [])) {
-    if ((a.sources || []).includes(id)) return { ipa: a.ipa, alt: true, rects: a.rects || [] };
+function spellingsInSource(w, id) {
+  const spellings = [];
+  if ((w.sources || []).includes(id)) {
+    spellings.push({ ipa: w.ipa, alt: false, rects: w.rects || [] });
   }
-  return { ipa: w.ipa, alt: false, rects: [] };
+  // A source can contain the same word more than once with different
+  // spellings. Keep every matching alternate instead of stopping at the
+  // winning spelling merely because this source also contributed it.
+  for (const a of (w.alternates || [])) {
+    if ((a.sources || []).includes(id)) {
+      spellings.push({ ipa: a.ipa, alt: true, rects: a.rects || [] });
+    }
+  }
+  return spellings;
 }
 
 // Invert the corpus: source id -> the words read off it. A word can carry
@@ -50,7 +58,9 @@ for (const id of Object.keys(SOURCES)) bySource[id] = [];
 for (const [key, w] of Object.entries(CORPUS.words || {})) {
   const label = w.gloss || key;
   for (const id of allSourcesOf(w)) {
-    (bySource[id] || (bySource[id] = [])).push({ key, label, ...spellingInSource(w, id) });
+    for (const spelling of spellingsInSource(w, id)) {
+      (bySource[id] || (bySource[id] = [])).push({ key, label, ...spelling });
+    }
   }
 }
 for (const id of Object.keys(bySource)) {
