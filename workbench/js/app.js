@@ -1256,6 +1256,7 @@ function closeImport() {
   // for the entry editor also leaves it. showConvPanels() calls this and
   // then re-shows convEditor, so opening a convention is unaffected.
   $("convEditor").hidden = true;
+  applyZoom();
 }
 
 /**
@@ -2293,7 +2294,9 @@ function wire() {
   $("showSourceRects")?.addEventListener("change", renderSourceRectOverlay);
   $("showImpRects")?.addEventListener("change", renderImportRectOverlay);
   $("impImage")?.addEventListener("load", renderImportRectOverlay);
-  $("sourceImage").addEventListener("load", renderSourceRectOverlay);
+  // The source may still be loading when showSource() first calls applyZoom().
+  // Recalculate the image and wrapper dimensions once intrinsic dimensions exist.
+  $("sourceImage").addEventListener("load", applyZoom);
   $("times").addEventListener("input", updateRectPreview);
   $("editRect").addEventListener("click", () => {
     const source = state.sources[$("source").value];
