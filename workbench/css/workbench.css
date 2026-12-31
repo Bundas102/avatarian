@@ -419,13 +419,13 @@ input:focus, textarea:focus, select:focus {
 .dropzone {
   border: 1px dashed var(--line); border-radius: 6px;
   min-height: 150px; max-height: 52vh; overflow: auto;
-  display: flex; align-items: center; justify-content: center;
+  display: flex; align-items: flex-start; justify-content: flex-start;
   background: var(--surface); padding: 6px;
 }
 .dropzone.is-over { border-color: var(--accent); background: var(--hover); }
-.dropzone img { display: block; max-width: none; }
+.dropzone img { display: block; flex: 0 0 auto; max-width: none; }
 .dropzone-hint { color: var(--faint); font-size: 0.82rem; text-align: center;
-                 margin: 0; padding: 18px; }
+                 margin: auto; padding: 18px; }
 .zoom-ctl { display: flex; align-items: center; gap: 8px; font-size: 0.8rem;
             color: var(--muted); width: 100%; margin-top: 8px; }
 .zoom-ctl[hidden] { display: none; }
@@ -473,3 +473,11 @@ input:focus, textarea:focus, select:focus {
    corpus, which is the one thing the corpus exists to prevent. */
 .drawpad-close .drawpad-hit-code { color: var(--ok); }
 .drawpad-loose { opacity: 0.62; }
+.source-rect-controls { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.source-rect-controls .av-rect-crop { width:160px; }
+.source-marked-image { position:relative; display:inline-block; line-height:0; max-width:none; }
+.wb-source-rect-layer { position:absolute; inset:0; pointer-events:none; }
+.wb-source-rect { position:absolute; box-sizing:border-box; border:2px solid; background:transparent; }
+.wb-source-rect.is-green { border-color:#28b463; background:#28b46320; }
+.wb-source-rect.is-blue { border-color:#3988e8; background:#3988e820; }
+.wb-show-rects { display:flex; align-items:center; gap:6px; margin-top:5px; font-size:.8rem; color:var(--muted); }

@@ -83,6 +83,44 @@ class Rules(unittest.TestCase):
         data["entries"].append(copy.deepcopy(data["entries"][0]))
         self.assert_rejects(data, "already recorded from source")
 
+    def test_a_source_rectangle_is_compiled_with_its_sighting(self):
+        data = valid()
+        rect = {"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.15}
+        data["entries"][0]["rect"] = rect
+        errors, records = bc.check(data)
+        self.assertEqual(errors, [])
+        self.assertEqual(records["appa"]["rects"],
+                         [{"source": "a-source", "rect": rect}])
+
+    def test_multiple_occurrence_rectangles_are_compiled_for_one_sighting(self):
+        data = valid()
+        first = {"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.15}
+        second = {"x": 0.5, "y": 0.4, "width": 0.2, "height": 0.1}
+        data["entries"][0]["times"] = 2
+        data["entries"][0]["rects"] = [first, second]
+        errors, records = bc.check(data)
+        self.assertEqual(errors, [])
+        self.assertEqual(records["appa"]["count"], 2)
+        self.assertEqual(records["appa"]["rects"], [
+            {"source": "a-source", "rect": first},
+            {"source": "a-source", "rect": second},
+        ])
+
+    def test_source_rectangles_cannot_exceed_occurrence_count(self):
+        data = valid()
+        data["entries"][0]["times"] = 1
+        data["entries"][0]["rects"] = [
+            {"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.15},
+            {"x": 0.5, "y": 0.4, "width": 0.2, "height": 0.1},
+        ]
+        self.assert_rejects(data, "more source rectangles than times")
+
+    def test_a_source_rectangle_must_be_normalized_and_inside_the_image(self):
+        data = valid()
+        data["entries"][0]["rect"] = {"x": 0.8, "y": 0.2,
+                                       "width": 0.3, "height": 0.1}
+        self.assert_rejects(data, "rect must contain normalized")
+
     def test_a_second_source_corroborates_rather_than_conflicting(self):
         # A word seen twice used to be a "duplicate key" error, which
         # meant the only way to record the second sighting was to

@@ -69,6 +69,7 @@ SITE_FILES = {
     "js/manifest.js", "js/corpus.js", "js/lexicon.js", "js/g2p.js",
     "js/sounds.js", "js/render.js", "js/recognise.js", "js/draw.js",
     "js/reverse.js", "js/transcribe.js", "css/blocks.css",
+    "js/rect.js", "css/rect.css",
 }
 IMAGE_TYPES = {
     "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",

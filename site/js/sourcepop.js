@@ -62,11 +62,20 @@ function sourcePageHref(id) {
  * collapses to these, so `the` is two rows (two spellings), not six.
  */
 function spellingGroups(w) {
-  const groups = [{ ipa: w.ipa, sources: w.sources || [], count: w.count || 0 }];
+  const groups = [{ ipa: w.ipa, sources: w.sources || [], count: w.count || 0, rects: w.rects || [] }];
   for (const a of (w.alternates || [])) {
-    groups.push({ ipa: a.ipa, sources: a.sources || [], count: a.count || 0 });
+    groups.push({ ipa: a.ipa, sources: a.sources || [], count: a.count || 0, rects: a.rects || [] });
   }
   return groups;
+}
+function rectsFor(rects, id) {
+  return (rects || []).filter(item => item.source === id && item.rect).map(item => item.rect);
+}
+function appendCuts(parent, src, rects, label) {
+  for (const [i, rect] of rects.entries()) {
+    const cut = window.AvatarianRects?.crop(src, rect, `${label} (${i + 1})`);
+    if (cut) { cut.classList.add("pop-cut"); parent.appendChild(cut); }
+  }
 }
 
 /**
@@ -129,7 +138,7 @@ function popShowSub(thumb, id, w) {
 function popHideSub() { subHideTimer = setTimeout(() => POP_SUB.classList.remove("show"), 100); }
 
 // A source as a small clickable thumbnail of its reference image.
-function sourceThumb(id, w) {
+function sourceThumb(id, w, rects) {
   const s = POP_SOURCES[id] || {};
   // The thumbnail links to the source's card on the sources page.
   const href = sourcePageHref(id);
@@ -142,6 +151,7 @@ function sourceThumb(id, w) {
     img.src = "sources/" + encodeURIComponent(s.image);
     img.alt = id;
     el.appendChild(img);
+    appendCuts(el, img.src, rectsFor(rects, id), `Word ${w.key} in ${id}`);
   } else {
     el.textContent = id;
   }
@@ -176,7 +186,7 @@ function popBuild(w) {
       grp.appendChild(left);
       const thumbs = document.createElement("div");
       thumbs.className = "pop-thumbs";
-      for (const id of g.sources) thumbs.appendChild(sourceThumb(id, w));
+      for (const id of g.sources) thumbs.appendChild(sourceThumb(id, w, g.rects));
       grp.appendChild(thumbs);
       POP_MAIN.appendChild(grp);
     }
@@ -195,6 +205,7 @@ function popBuild(w) {
       img.src = "sources/" + encodeURIComponent(s.image);
       img.alt = "reference for " + id;
       row.appendChild(img);
+      appendCuts(row, img.src, rectsFor(w.rects, id), `Word ${w.key} in ${id}`);
     }
     const info = document.createElement("div");
     // The source name links to its card on the sources page; the post itself
@@ -256,6 +267,20 @@ function popPlace(anchor) {
 }
 
 function popShow(anchor, w) { clearTimeout(popHideTimer); popBuild(w); popPlace(anchor); }
+
+function popShowSource(anchor, w) {
+  clearTimeout(popHideTimer);
+  POP_MAIN.innerHTML = "";
+  for (const rect of rectsFor(w.rects, w.sourceId)) {
+    const source = POP_SOURCES[w.sourceId] || {};
+    const src = source.image ? "sources/" + encodeURIComponent(source.image) : null;
+    const cut = window.AvatarianRects?.crop(src, rect, `Word ${w.key} in ${w.sourceId}`);
+    if (cut) { cut.classList.add("pop-cut", "pop-source-only-cut"); POP_MAIN.appendChild(cut); }
+  }
+  if (!POP_MAIN.children.length) return;
+  popPlace(anchor);
+}
+
 function popHide() { popHideTimer = setTimeout(() => POP_MAIN.classList.remove("show"), 140); }
 
 /**
@@ -283,7 +308,7 @@ function createSourcePopup(sources, renderFn) {
   POP_MAIN.addEventListener("mouseenter", () => clearTimeout(popHideTimer));
   POP_MAIN.addEventListener("mouseleave", () => { popHide(); popHideSub(); });
 
-  return { show: popShow, hide: popHide, main: POP_MAIN, sub: POP_SUB };
+  return { show: popShow, showSource: popShowSource, hide: popHide, main: POP_MAIN, sub: POP_SUB };
 }
 
 if (typeof module !== "undefined") {

@@ -16,8 +16,9 @@
 <meta property="og:image" content="https://avatarian.techfilmer.com/og-image.png?v=3" />
 <meta name="robots" content="noindex,follow" />
 <link rel="stylesheet" href="css/blocks.css?v=76" />
+<link rel="stylesheet" href="css/rect.css?v=3" />
 <link rel="stylesheet" href="css/style.css?v=77" />
-<link rel="stylesheet" href="css/contribute.css?v=76" />
+<link rel="stylesheet" href="css/contribute.css?v=78" />
 </head>
 <body>
 
@@ -72,14 +73,15 @@
     <div class="source-body">
       <div class="source-image-col">
         <div class="dropzone" id="dropzone">
-          <img id="sourceImage" alt="" hidden />
+          <span class="source-marked-image"><img id="sourceImage" alt="" hidden /><span id="contribRectOverlay" class="wb-source-rect-layer" hidden></span></span>
           <p class="dropzone-hint" id="dropHint">Drop the reference image here,
             or paste it. It is stored as proof of where the spelling came
-            from — nothing reads its pixels.</p>
+            from. You can mark each word's position on the image below.</p>
         </div>
         <label class="zoom-ctl" hidden>zoom
           <input type="range" id="imageZoom" min="100" max="400" step="10" value="100" />
         </label>
+        <label class="wb-show-rects"><input type="checkbox" id="showContribRects" checked /> show word positions</label>
         <p class="image-name" id="imageName"></p>
       </div>
 
@@ -251,11 +253,12 @@
      the words, and compares against the model. lexicon.js is the 1.6 MB
      pronunciation dictionary the reverse-decode searches. -->
 <script defer src="js/manifest.js?v=82"></script>
-<script defer src="js/corpus.js?v=83"></script>
+<script defer src="js/corpus.js?v=84"></script>
 <script defer src="js/lexicon.js?v=77"></script>
 <script defer src="js/g2p.js?v=79"></script>
 <script defer src="js/sounds.js?v=76"></script>
 <script defer src="js/render.js?v=83"></script>
+<script defer src="js/rect.js?v=2"></script>
 <script defer src="js/recognise.js?v=76"></script>
 <script defer src="js/reverse.js?v=76"></script>
 <script defer src="js/draw.js?v=76"></script>
@@ -263,6 +266,6 @@
 
 <script defer src="js/theme.js?v=1"></script>
 <script defer src="js/transcribe.js?v=1"></script>
-<script defer src="js/contribute.js?v=77"></script>
+<script defer src="js/contribute.js?v=79"></script>
 </body>
 </html>

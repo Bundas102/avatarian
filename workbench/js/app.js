@@ -73,6 +73,7 @@ function blankEntry() {
 }
 
 function writeEditor(entry) {
+  editorRects = (Array.isArray(entry.rects) ? entry.rects : (entry.rect ? [entry.rect] : [])).map(r => window.AvatarianRects?.clean(r)).filter(Boolean);
   $("key").value = entry.key || "";
   $("spelling").value = ipaToSpelling((entry.spelling || "").split(" ").filter(Boolean));
   $("gloss").value = entry.gloss || "";
@@ -80,9 +81,47 @@ function writeEditor(entry) {
   $("times").value = entry.times || 1;
   $("note").value = entry.note || "";
   renderSourceOptions(entry.source);
+  updateRectPreview();
+  renderSourceRectOverlay();
   $("editorTitle").textContent = entry.key ? entry.key : "New entry";
   $("deleteEntry").hidden = state.index < 0;
   refresh();
+}
+
+function editorContextRects(excludeEditorIndex = -1) {
+  const source = $("source").value;
+  const key = corpusKey($("key").value.trim());
+  const context = editorRects.flatMap((rect, index) => index === excludeEditorIndex ? [] : [{ rect, color: "green" }]);
+  state.entries.forEach((entry, index) => {
+    if (entry.source !== source || index === state.index) return;
+    const color = key && corpusKey(entry.key) === key ? "green" : "blue";
+    const rects = Array.isArray(entry.rects) ? entry.rects : (entry.rect ? [entry.rect] : []);
+    rects.forEach(rect => context.push({ rect, color }));
+  });
+  return context;
+}
+
+function updateRectPreview() {
+  const box = $("rectPreview"); if (!box) return;
+  box.innerHTML = "";
+  const source = state.sources[$("source").value];
+  const src = source?.image ? "/images/" + encodeURIComponent(source.image) : null;
+  const limit = Math.max(1, parseInt($("times").value, 10) || 1);
+  editorRects.slice(0, limit).forEach((rect, i) => {
+    const item = document.createElement("span"); item.className = "wb-rect-item";
+    const crop = src && window.AvatarianRects?.crop(src, rect, `Occurrence ${i + 1}`);
+    if (crop) item.appendChild(crop);
+    const edit = document.createElement("button"); edit.type = "button"; edit.className = "small"; edit.textContent = "edit";
+    edit.addEventListener("click", () => window.AvatarianRects.open(src, rect, next => {
+      editorRects[i] = next; updateRectPreview(); markDirty(); commitEditor(); refresh();
+    }, { contextRects: editorContextRects(i) }));
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "small"; remove.textContent = "×"; remove.title = "Remove position";
+    remove.addEventListener("click", () => { editorRects.splice(i, 1); updateRectPreview(); markDirty(); commitEditor(); refresh(); });
+    item.append(edit, remove); box.appendChild(item);
+  });
+  if (!editorRects.length) box.textContent = src ? "No positions selected" : "Image unavailable";
+  $("editRect").disabled = !src || editorRects.length >= limit;
+  $("editRect").textContent = editorRects.length ? `+ add position (${editorRects.length}/${limit})` : "+ add position…";
 }
 
 function readEditor() {
@@ -94,6 +133,7 @@ function readEditor() {
     source: $("source").value,
     times: Math.max(1, parseInt($("times").value, 10) || 1),
     note: $("note").value.trim(),
+    ...(editorRects.slice(0, Math.max(1, parseInt($("times").value, 10) || 1)).length ? { rects: editorRects.slice(0, Math.max(1, parseInt($("times").value, 10) || 1)).map(r => ({ ...r })) } : {}),
   };
 }
 
@@ -178,7 +218,7 @@ function renderDuplicate() {
     if (state.index >= 0) state.entries.splice(state.index, 1);
     state.index = -1;
     const to = state.entries.findIndex(e => (e.key || "").toLowerCase() === full);
-    if (to >= 0) openEntry(to, false);
+    if (to >= 0) openEntry(to, false, true);
   };
 }
 
@@ -231,7 +271,7 @@ function renderSightings() {
     meta.querySelector(".sighting-codes").textContent = ipaToSpelling(tokens);
 
     btn.append(art, meta);
-    btn.addEventListener("click", () => openEntry(index));
+    btn.addEventListener("click", () => openEntry(index, true, true));
     li.appendChild(btn);
     list.appendChild(li);
   }
@@ -458,19 +498,28 @@ function renderEntryList() {
     btn.innerHTML = '<span class="entry-key"></span>'
       + '<span class="entry-flag"></span><span class="entry-blocks"></span>';
     btn.querySelector(".entry-key").textContent = entry.key || "(unnamed)";
-    btn.querySelector(".entry-flag").textContent =
-      contested ? "≠" : group.at.some(m => (m.entry.confidence || "certain") !== "certain")
-        ? "?" : "";
+    const marked = group.at.reduce((n, m) => n + (Array.isArray(m.entry.rects) ? m.entry.rects.length : (m.entry.rect ? 1 : 0)), 0);
+    const missingRect = marked < group.instances;
+    const flags = [contested ? "≠" : "",
+      group.at.some(m => (m.entry.confidence || "certain") !== "certain") ? "?" : "",
+      missingRect ? "▧" : ""].filter(Boolean);
+    btn.querySelector(".entry-flag").textContent = flags.join("");
+    btn.querySelector(".entry-flag").title = [
+      contested ? "Different transcriptions" : "",
+      group.at.some(m => (m.entry.confidence || "certain") !== "certain") ? "Unclear confidence" : "",
+      missingRect ? `${group.instances - marked} occurrence position(s) missing` : "",
+    ].filter(Boolean).join(" · ");
     const count = btn.querySelector(".entry-blocks");
     count.textContent = group.instances;
     count.title = `Seen ${group.instances} time`
       + `${group.instances === 1 ? "" : "s"}, in `
       + `${group.sources.length} source${group.sources.length === 1 ? "" : "s"}`
       + (contested ? ` — and they do not agree on the spelling` : "");
-    btn.addEventListener("click", () => openEntry(group.at[0].index));
+    btn.addEventListener("click", () => openEntry(group.at[0].index, true, true));
     li.appendChild(btn);
     list.appendChild(li);
   });
+  renderSourceRectOverlay();
 
   const words = new Set(state.entries.map(e => corpusKey(e.key))).size;
   const sightings = state.entries.reduce((n, e) => n + (e.times || 1), 0);
@@ -667,11 +716,53 @@ function showSource(name) {
   applyZoom();
 }
 
+function renderSourceRectOverlay() {
+  const layer = $("sourceRectOverlay");
+  if (!layer) return;
+  layer.innerHTML = "";
+  const show = $("showSourceRects")?.checked !== false;
+  const sourceName = state.sourceView || $("source").value;
+  const selectedEntry = state.index >= 0 && !$("editor").hidden ? state.entries[state.index] : null;
+  const selectedKey = selectedEntry?.source === sourceName ? corpusKey(selectedEntry.key) : "";
+  layer.hidden = !show;
+  if (!show) return;
+  state.entries.forEach(entry => {
+    if (entry.source !== sourceName) return;
+    const color = selectedKey && corpusKey(entry.key) === selectedKey ? "green" : "blue";
+    const rects = Array.isArray(entry.rects) ? entry.rects : (entry.rect ? [entry.rect] : []);
+    rects.forEach(rect => {
+      const r = window.AvatarianRects?.clean(rect); if (!r) return;
+      const mark = document.createElement("span");
+      mark.className = `wb-source-rect is-${color}`;
+      mark.style.left = `${r.x * 100}%`; mark.style.top = `${r.y * 100}%`;
+      mark.style.width = `${r.width * 100}%`; mark.style.height = `${r.height * 100}%`;
+      layer.appendChild(mark);
+    });
+  });
+}
+
 function applyZoom() {
   const img = $("sourceImage");
-  img.style.width = $("imageZoom").value + "%";
+  const frame = img.closest(".source-marked-image");
+  const dropzone = $("dropzone");
+  // Size the image and its overlay from the same explicit pixel width.
+  // A percentage width on the image used to be capped by the wrapper's
+  // max-width, while the image itself overflowed it at higher zoom levels.
+  // That made the rectangles scale against the wrapper rather than the image.
+  if (!img.hidden && img.naturalWidth && dropzone) {
+    const fitWidth = Math.min(dropzone.clientWidth, img.naturalWidth);
+    const zoom = Number($("imageZoom").value) || 100;
+    const renderedWidth = Math.max(1, fitWidth * zoom / 100);
+    if (frame) frame.style.width = `${renderedWidth}px`;
+    img.style.width = `${renderedWidth}px`;
+    img.style.maxWidth = "none";
+  } else {
+    if (frame) frame.style.width = "";
+    img.style.width = "";
+  }
   // Nothing to zoom until something is filed.
   $("imageZoom").closest(".zoom-ctl").hidden = img.hidden;
+  renderSourceRectOverlay();
 }
 
 // ---------------------------------------------------------------------
@@ -682,9 +773,12 @@ function applyZoom() {
  * `commit` is false only when the editor holds something we are
  * deliberately throwing away — folding it back in first is exactly what
  * we are trying to avoid.
+ * `closeSource` is true when we open a word in another source, closing
+ * the old source since it is no longer relevant
  */
-function openEntry(i, commit = true) {
+function openEntry(i, commit = true, closeSource = false) {
   if (commit) commitEditor();
+  if (closeSource && state.sourceView) closeSourceView();
   // Picking an entry means you want to refine it, so leave the import
   // panel rather than hiding the thing you just asked to see.
   closeImport();
@@ -943,6 +1037,7 @@ function showProblems(problems) {
  * hidden check — a field in a closed panel is never the target.
  */
 let activeSoundField = null;
+let editorRects = [];
 
 function soundTarget() {
   if (activeSoundField && document.contains(activeSoundField)
@@ -1119,6 +1214,8 @@ function addMoreToSource(name) {
     $("impDropHint").hidden = false;
   }
 
+  renderImportRectOverlay();
+
   // A blank line to read — the source metadata is what we are keeping, not
   // the last transcription.
   $("impText").value = "";
@@ -1157,8 +1254,9 @@ function closeImport() {
  * so is not something the reverse-decode should be allowed to overrule.
  */
 function parseImport() {
+  const previous = importRows;
   const words = soundTextToWords($("impText").value);
-  importRows = words.map((w) => {
+  importRows = words.map((w, index) => {
     const known = (w.word || "").trim();
     const suggestions = suggestWords(w.ipa, 4);
     const guess = known || (suggestions[0]?.word ?? "");
@@ -1175,6 +1273,9 @@ function parseImport() {
       // Only ever ticked for a true duplicate, where there is nothing to
       // add and correcting the existing entry is the only sensible move.
       update: false,
+      rect: previous[index]?.word === guess
+        && previous[index]?.ipa?.join(" ") === w.ipa.join(" ")
+        ? previous[index].rect || null : null,
     };
     row.needsCheck = seedUnchanged(row);
     return row;
@@ -1333,6 +1434,23 @@ function paintFlags(row, into) {
   }
 }
 
+function renderImportRectOverlay() {
+  const layer = $("impRectOverlay"); if (!layer) return;
+  layer.innerHTML = "";
+  const visible = $("showImpRects")?.checked !== false;
+  layer.hidden = !visible || !importImage;
+  if (!visible || !importImage) return;
+  const marks = [
+    ...state.entries.filter(e => e.source === $("impName").value.trim()).flatMap(e => (Array.isArray(e.rects) ? e.rects : (e.rect ? [e.rect] : [])).map(rect => ({rect,color:"blue"}))),
+    ...importRows.flatMap(row => row.rect ? [{rect:row.rect,color:"green"}] : []),
+  ];
+  for (const item of marks) {
+    const r = window.AvatarianRects?.clean(item.rect); if (!r) continue;
+    const mark = document.createElement("span"); mark.className = `wb-source-rect is-${item.color}`;
+    mark.style.left = `${r.x*100}%`; mark.style.top = `${r.y*100}%`; mark.style.width = `${r.width*100}%`; mark.style.height = `${r.height*100}%`; layer.appendChild(mark);
+  }
+}
+
 function renderImportRows() {
   const box = $("impRows");
   box.innerHTML = "";
@@ -1437,17 +1555,37 @@ function renderImportRows() {
     paintFlags(row, flagBox);
     body.appendChild(flagBox);
 
+    const position = document.createElement("div"); position.className = "imp-position";
+    const mark = document.createElement("button"); mark.type = "button"; mark.className = "small";
+    mark.textContent = row.rect ? "edit position…" : "mark position…";
+    mark.disabled = !importImage;
+    mark.addEventListener("click", () => {
+      const name = $("impName").value.trim();
+      const contextRects = [
+        ...state.entries.filter(e => e.source === name).flatMap(e => (Array.isArray(e.rects) ? e.rects : (e.rect ? [e.rect] : [])).map(rect => ({rect,color:"blue"}))),
+        ...importRows.filter(other => other !== row && other.rect).map(other => ({rect:other.rect,color:"green"})),
+      ];
+      window.AvatarianRects?.open("/images/" + encodeURIComponent(importImage), row.rect, rect => {
+        row.rect = rect; renderImportRows(); renderImportRectOverlay();
+      }, { contextRects });
+    });
+    position.appendChild(mark);
+    const cut = window.AvatarianRects?.crop(importImage ? "/images/" + encodeURIComponent(importImage) : null, row.rect);
+    if (cut) position.appendChild(cut);
+    body.appendChild(position);
+
     el.append(art, body);
     box.appendChild(el);
   });
 
   updateImportSummary();
+  renderImportRectOverlay();
 }
 
 /** What the button is actually about to do, counted rather than promised. */
 function importPlan() {
   const add = [], replace = [], blocked = [], unchecked = [], agreeing = [],
-        conflicting = [], merged = [];
+        conflicting = [];
   for (const row of importRows) {
     if (!row.word) { blocked.push(row); continue; }
     if (row.ipa.length % 2) { blocked.push(row); continue; }
@@ -1456,9 +1594,9 @@ function importPlan() {
     if (row.needsCheck && !row.checked) { unchecked.push(row); continue; }
 
     const kind = (row.relation || {}).kind;
-    // Not skipped and not lost — counted onto the row it repeats, which
-    // carries the total as `times`.
-    if (kind === "repeat") { merged.push(row); continue; }
+    // Keep repeated occurrences separate through marking; they fold into
+    // a counted entry with one rectangle per occurrence at commit time.
+    if (kind === "repeat") { add.push(row); continue; }
     // The only case with nothing to record. Everything else is a
     // sighting, and a sighting is always worth adding.
     if (kind === "duplicate") {
@@ -1470,18 +1608,17 @@ function importPlan() {
     if (kind === "conflict") conflicting.push(row);
     add.push(row);
   }
-  return { add, replace, blocked, unchecked, agreeing, conflicting, merged };
+  return { add, replace, blocked, unchecked, agreeing, conflicting };
 }
 
 function updateImportSummary() {
-  const { add, replace, blocked, unchecked, agreeing, conflicting, merged }
+  const { add, replace, blocked, unchecked, agreeing, conflicting }
     = importPlan();
   const bits = [];
   const fresh = add.length - agreeing.length - conflicting.length;
   if (fresh) bits.push(`${fresh} new`);
   if (agreeing.length) bits.push(`${agreeing.length} corroborating`);
   if (conflicting.length) bits.push(`${conflicting.length} conflicting`);
-  if (merged.length) bits.push(`${merged.length} counted onto a repeat`);
   if (replace.length) bits.push(`${replace.length} corrected`);
   if (unchecked.length) bits.push(`${unchecked.length} unchecked`);
   if (blocked.length) bits.push(`${blocked.length} skipped`);
@@ -1516,6 +1653,10 @@ function commitImport() {
   source.what = $("impWhat").value.trim();
   source.where = $("impWhere").value.trim();
   setCredit(source, $("impAuthor").value.trim());
+  if (importImage && source.image && source.image !== importImage) {
+    // Existing rectangles were measured against the old pixels.
+    for (const entry of state.entries) if (entry.source === name) { delete entry.rect; delete entry.rects; }
+  }
   if (importImage) source.image = importImage;
   state.sources[name] = source;
 
@@ -1529,6 +1670,7 @@ function commitImport() {
     // Written out only when it says something. `times: 1` on every entry
     // would be noise in the file and in its diffs.
     if (row.times > 1) entry.times = row.times;
+    if (row.rect) entry.rect = { ...row.rect };
     return entry;
   };
 
@@ -1540,7 +1682,21 @@ function commitImport() {
     const was = state.entries[row.relation.at];
     state.entries[row.relation.at] = { ...was, ...make(row) };
   }
-  for (const row of add) state.entries.push(make(row));
+  const folded = new Map();
+  for (const row of add) {
+    const key = corpusKey(row.word), spelling = row.ipa.join(" ");
+    const fingerprint = key + "\u0000" + spelling;
+    let entry = folded.get(fingerprint);
+    if (!entry) { entry = make(row); entry.times = 0; entry.rects = []; folded.set(fingerprint, entry); }
+    entry.times++;
+    if (row.rect) entry.rects.push({ ...row.rect });
+  }
+  for (const entry of folded.values()) {
+    if (entry.times === 1) delete entry.times;
+    if (!entry.rects.length) delete entry.rects;
+    delete entry.rect;
+    state.entries.push(entry);
+  }
 
   showProblems([]);
   markDirty();
@@ -1646,6 +1802,8 @@ async function fetchInstagram() {
     const body = await res.json();
     if (body.error) { note.textContent = ""; showProblems([body.error]); return; }
     importImage = body.file;
+    for (const row of importRows) row.rect = null;
+    renderImportRows();
     const img = $("impImage");
     img.src = "/images/" + body.file + "?t=" + Date.now();
     img.hidden = false;
@@ -1674,6 +1832,8 @@ async function importDropped(file) {
   const stored = await storeImage(file, $("impName").value);
   if (!stored) return;
   importImage = stored;
+  for (const row of importRows) row.rect = null;
+  renderImportRows();
   const img = $("impImage");
   img.src = "/images/" + stored + "?t=" + Date.now();
   img.hidden = false;
@@ -2119,6 +2279,40 @@ function wire() {
   });
 
   $("imageZoom").addEventListener("input", applyZoom);
+  $("showSourceRects")?.addEventListener("change", renderSourceRectOverlay);
+  $("showImpRects")?.addEventListener("change", renderImportRectOverlay);
+  $("impImage")?.addEventListener("load", renderImportRectOverlay);
+  $("sourceImage").addEventListener("load", renderSourceRectOverlay);
+  $("times").addEventListener("input", updateRectPreview);
+  $("editRect").addEventListener("click", () => {
+    const source = state.sources[$("source").value];
+    if (!source?.image || !window.AvatarianRects) return;
+    const limit = Math.max(1, parseInt($("times").value, 10) || 1);
+    if (editorRects.length >= limit) return;
+    window.AvatarianRects.open("/images/" + encodeURIComponent(source.image), null, rect => {
+      if (rect) editorRects.push(rect);
+      updateRectPreview(); markDirty(); commitEditor(); refresh();
+    }, { contextRects: editorContextRects() });
+  });
+  $("source").addEventListener("change", () => {
+    // The source selector changes the evidence image as well as the
+    // entry's source reference. Keep the source-view context in step with
+    // it; otherwise its old name wins in renderSourceRectOverlay() and
+    // rectangles from the previous source remain over the new image.
+    const name = $("source").value;
+    editorRects = [];
+    if (state.sourceView) state.sourceView = name;
+    updateRectPreview();
+    markDirty();
+    commitEditor();
+    showSource(name);
+    if (state.sourceView) {
+      renderSourceView();
+      renderSourceList();
+    }
+    renderSourceRectOverlay();
+    refresh();
+  });
   wireDropzone();
   wireImport();
 

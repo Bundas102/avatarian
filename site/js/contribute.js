@@ -21,10 +21,10 @@
  * workflow around them, trimmed to the one thing a stranger can do: read
  * a source and offer it.
  *
- * The image is PROVENANCE, not input. Nothing here reads its pixels — it
- * is sent so that "where did this spelling come from" still has an answer
- * in a year, which is the one thing every entry written before the
- * workbench existed is missing.
+ * The image is PROVENANCE and the visual reference for optional word
+ * rectangles. A person marks each position; the tool does not interpret
+ * pixels or infer spellings from them. The image is sent so that "where did
+ * this spelling come from" still has an answer in a year.
  */
 
 const $ = (id) => document.getElementById(id);
@@ -107,6 +107,23 @@ function readSourceFields() {
 // The reference image (kept in memory, sent with the submission)
 // ---------------------------------------------------------------------
 
+function renderContribRectOverlay() {
+  const layer = $("contribRectOverlay"); if (!layer) return;
+  layer.innerHTML = "";
+  const visible = $("showContribRects")?.checked !== false;
+  layer.hidden = !visible || !state.image;
+  if (!visible || !state.image) return;
+  const marks = [
+    ...state.entries.flatMap(e => (Array.isArray(e.rects) ? e.rects : (e.rect ? [e.rect] : [])).map(rect => ({rect,color:"blue"}))),
+    ...importRows.flatMap(row => row.rect ? [{rect:row.rect,color:"green"}] : []),
+  ];
+  for (const item of marks) {
+    const r = window.AvatarianRects?.clean(item.rect); if (!r) continue;
+    const mark = document.createElement("span"); mark.className = `wb-source-rect is-${item.color}`;
+    mark.style.left = `${r.x*100}%`; mark.style.top = `${r.y*100}%`; mark.style.width = `${r.width*100}%`; mark.style.height = `${r.height*100}%`; layer.appendChild(mark);
+  }
+}
+
 async function imageDropped(file) {
   if (!IMAGE_TYPES[file.type]) {
     showProblems([`${file.type || "that file"} is not an image type this `
@@ -125,6 +142,9 @@ async function imageDropped(file) {
     reader.readAsDataURL(file);
   });
   state.image = { name: file.name || "source", mime: file.type, dataUrl, bytes: file.size };
+  // A rectangle belongs to this exact image; replacing the image invalidates
+  // every pending selection rather than silently carrying coordinates across.
+  for (const row of importRows) row.rect = null;
   const img = $("sourceImage");
   img.src = dataUrl;
   img.hidden = false;
@@ -132,14 +152,28 @@ async function imageDropped(file) {
   $("imageName").textContent =
     `${file.name || "image"} · ${(file.size / 1024).toFixed(0)} KB`;
   applyZoom();
+  renderContribRectOverlay();
   showProblems([]);
   updateSubmit();
 }
 
 function applyZoom() {
   const img = $("sourceImage");
-  img.style.width = $("imageZoom").value + "%";
+  const frame = img.closest(".source-marked-image");
+  const dropzone = $("dropzone");
   $("imageZoom").closest(".zoom-ctl").hidden = img.hidden;
+  if (img.hidden || !img.naturalWidth || !dropzone) return;
+
+  // Size the image and its overlay from the same explicit pixel width.
+  // A percentage width on the image used to be capped by the wrapper's
+  // max-width, while the image itself overflowed it at higher zoom levels.
+  // That made the rectangles scale against the wrapper rather than the image.
+  const fitWidth = Math.min(dropzone.clientWidth, img.naturalWidth);
+  const zoom = Number($("imageZoom").value) || 100;
+  const renderedWidth = Math.max(1, fitWidth * zoom / 100);
+  frame.style.width = `${renderedWidth}px`;
+  img.style.width = `${renderedWidth}px`;
+  renderContribRectOverlay();
 }
 
 // ---------------------------------------------------------------------
@@ -233,8 +267,9 @@ let importConfirmed = new Set();
  * so is not something the reverse-decode should overrule.
  */
 function parseImport() {
+  const previous = importRows;
   const words = soundTextToWords($("impText").value);
-  importRows = words.map((w) => {
+  importRows = words.map((w, index) => {
     const known = (w.word || "").trim();
     const suggestions = suggestWords(w.ipa, 4);
     const guess = known || (suggestions[0]?.word ?? "");
@@ -244,6 +279,9 @@ function parseImport() {
       fromCaption: !!known,
       suggestions,
       checked: importConfirmed.has(corpusKey(guess)),
+      rect: previous[index]?.word === guess
+        && previous[index]?.ipa?.join(" ") === w.ipa.join(" ")
+        ? previous[index].rect || null : null,
     };
     row.needsCheck = seedUnchanged(row);
     return row;
@@ -257,7 +295,8 @@ function parseImport() {
  * this session, and the shipped corpus.
  *
  *   repeat        the same word+spelling appeared earlier in THIS
- *                 transcription — counted there, not recorded twice.
+ *                 transcription — retained as its own row until every
+ *                 occurrence has a chance to receive a source rectangle.
  *   duplicate     already added this session with this spelling. Nothing
  *                 to add.
  *   attested      the shipped corpus already has this word. A fresh
@@ -488,16 +527,38 @@ function renderImportRows() {
     paintFlags(row, flagBox);
     body.appendChild(flagBox);
 
+    const position = document.createElement("div");
+    position.className = "imp-position";
+    const mark = document.createElement("button");
+    mark.type = "button"; mark.className = "small";
+    mark.textContent = row.rect ? "edit position…" : "mark position…";
+    mark.disabled = !state.image;
+    mark.addEventListener("click", () => {
+      const contextRects = [
+        ...importRows.filter(other => other !== row && other.rect).map(other => ({ rect: other.rect, color: "green" })),
+        ...state.entries.flatMap(entry => (Array.isArray(entry.rects) ? entry.rects : (entry.rect ? [entry.rect] : []))
+          .map(rect => ({ rect, color: "blue" }))),
+      ];
+      window.AvatarianRects?.open(state.image.dataUrl, row.rect, rect => {
+        row.rect = rect; renderImportRows(); renderContribRectOverlay();
+      }, { contextRects });
+    });
+    position.appendChild(mark);
+    const crop = window.AvatarianRects?.crop(state.image?.dataUrl, row.rect);
+    if (crop) position.appendChild(crop);
+    body.appendChild(position);
+
     el.append(art, body);
     box.appendChild(el);
   });
 
   updateImportSummary();
+  renderContribRectOverlay();
 }
 
 /** What the "add these" button is actually about to do. */
 function importPlan() {
-  const add = [], blocked = [], unchecked = [], merged = [];
+  const add = [], blocked = [], unchecked = [];
   for (const row of importRows) {
     if (!row.word) { blocked.push(row); continue; }
     if (slotCount(row.ipa) % 2) { blocked.push(row); continue; }
@@ -507,18 +568,17 @@ function importPlan() {
     }
     if (row.needsCheck && !row.checked) { unchecked.push(row); continue; }
     const kind = (row.relation || {}).kind;
-    if (kind === "repeat") { merged.push(row); continue; }
+    if (kind === "repeat") { add.push(row); continue; }
     if (kind === "duplicate") { blocked.push(row); continue; }
     add.push(row);
   }
-  return { add, blocked, unchecked, merged };
+  return { add, blocked, unchecked };
 }
 
 function updateImportSummary() {
-  const { add, blocked, unchecked, merged } = importPlan();
+  const { add, blocked, unchecked } = importPlan();
   const bits = [];
   if (add.length) bits.push(`${add.length} to add`);
-  if (merged.length) bits.push(`${merged.length} counted onto a repeat`);
   if (unchecked.length) bits.push(`${unchecked.length} unchecked`);
   if (blocked.length) bits.push(`${blocked.length} skipped`);
 
@@ -540,16 +600,28 @@ function commitImport() {
   const confidence = state.source.confidence;
   // No source name here — the Worker assigns a placeholder and the
   // maintainer names it at fold time, so entries carry no `source`.
-  const make = (row) => {
-    const key = corpusKey(row.word);
-    const entry = { key, spelling: row.ipa.join(" "), confidence };
-    if (row.word && row.word !== key) entry.gloss = row.word;
-    if (row.times > 1) entry.times = row.times;
-    return entry;
-  };
-
   const { add } = importPlan();
-  for (const row of add) state.entries.push(make(row));
+  // Rows stay separate through step 2 so every occurrence gets its own
+  // position. Only after marking do identical word+spelling rows fold into
+  // one sighting record with an explicit occurrence count and rect list.
+  const folded = new Map();
+  for (const row of add) {
+    const key = corpusKey(row.word), spelling = row.ipa.join(" ");
+    const fingerprint = key + "\u0000" + spelling;
+    let entry = folded.get(fingerprint);
+    if (!entry) {
+      entry = { key, spelling, confidence, times: 0, rects: [] };
+      if (row.word && row.word !== key) entry.gloss = row.word;
+      folded.set(fingerprint, entry);
+    }
+    entry.times++;
+    if (row.rect) entry.rects.push({ ...row.rect });
+  }
+  for (const entry of folded.values()) {
+    if (entry.times === 1) delete entry.times;
+    if (!entry.rects.length) delete entry.rects;
+    state.entries.push(entry);
+  }
 
   showProblems([]);
   // Clear the transcription but keep the source — the next thing is
@@ -573,6 +645,7 @@ function commitImport() {
 function clearWorkingImage() {
   state.image = null;
   state.entries = [];
+  renderContribRectOverlay();
   state.source.what = "";
   state.source.where = "";
   const img = $("sourceImage");
@@ -853,6 +926,8 @@ function wire() {
     if (item) imageDropped(item.getAsFile());
   });
   $("imageZoom").addEventListener("input", applyZoom);
+  $("sourceImage").addEventListener("load", applyZoom);
+  $("showContribRects")?.addEventListener("change", renderContribRectOverlay);
 
   // Transcription.
   $("impDerive").addEventListener("click", deriveFromEnglish);

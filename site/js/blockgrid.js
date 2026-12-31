@@ -50,6 +50,7 @@
   const SOURCES = CORPUS.sources || {};
   const seen = {};           // key -> [word, …]
   const bySource = {};       // key -> { source: [word, …] }
+  const bySourceRects = {};  // key -> { source: [{ word, rect }, …] }
   function blocksOf(ipa) {
     const keys = [];
     let run = [];
@@ -70,7 +71,20 @@
       for (const k of blocksOf(sp.ipa)) {
         addOnce(seen[k] = seen[k] || [], word);
         const per = bySource[k] = bySource[k] || {};
-        for (const src of sp.sources || []) addOnce(per[src] = per[src] || [], word);
+        for (const src of sp.sources || []) {
+          addOnce(per[src] = per[src] || [], word);
+          // A spelling may occur several times in one source. Keep every
+          // marked occurrence rather than taking only the first matching
+          // source rectangle; identical rectangles are still de-duplicated.
+          const rects = (sp.rects || []).filter(item => item.source === src && item.rect);
+          for (const { rect } of rects) {
+            const pos = bySourceRects[k] = bySourceRects[k] || {};
+            const list = pos[src] = pos[src] || [];
+            if (!list.some(item => item.word === word && JSON.stringify(item.rect) === JSON.stringify(rect))) {
+              list.push({ word, rect });
+            }
+          }
+        }
       }
     }
   }
@@ -232,12 +246,12 @@
       view.innerHTML = "";
       if (s.image) {
         const src = SOURCE_BASE + encodeURIComponent(s.image);
-        const stage = zoomer(src, id);
+        const stage = zoomer(src, id, bySourceRects[key]?.[id] || []);
         const full = document.createElement("button");
         full.className = "br-zoom-full";
         full.textContent = "⤢";
         full.title = "open full window";
-        full.addEventListener("click", () => lightbox(src, id));
+        full.addEventListener("click", () => lightbox(src, id, bySourceRects[key]?.[id] || []));
         stage.appendChild(full);
         view.appendChild(stage);
       }
@@ -247,10 +261,15 @@
         const item = document.createElement("span");
         const art = document.createElement("span");
         const e = CORPUS.words[w];
-        const sp = [e, ...(e.alternates || [])].find((x) => (x.sources || []).includes(id)) || e;
+        const sp = [e, ...(e.alternates || [])].find((x) =>
+          (x.sources || []).includes(id) && blocksOf(x.ipa).includes(key)) || e;
         renderAvatarian(sp.ipa, art);
         item.appendChild(art);
         item.append(" " + w);
+        for (const pos of (bySourceRects[key]?.[id] || []).filter(p => p.word === w)) {
+          const cut = window.AvatarianRects?.crop(SOURCE_BASE + encodeURIComponent(s.image || ""), pos.rect, `${w} in ${id}`);
+          if (cut) { cut.classList.add("br-word-cut"); item.appendChild(cut); }
+        }
         words.appendChild(item);
       }
       view.appendChild(words);
@@ -274,7 +293,7 @@
   // ── a source image you can zoom and move around ───────────────────
   // Scroll (or pinch) zooms at the pointer, drag moves, double-click fits
   // the image back in the box. Used in the panel and in the full window.
-  function zoomer(src, alt) {
+  function zoomer(src, alt, rects = []) {
     const stage = document.createElement("div");
     stage.className = "br-zoom";
     stage.title = "scroll to zoom · drag to move · double-click to fit";
@@ -282,14 +301,27 @@
     img.src = src;
     img.alt = alt;
     img.draggable = false;
-    stage.appendChild(img);
+    const marks = document.createElement("div"); marks.className = "br-zoom-marks";
+    stage.append(img, marks);
     let s = 1, x = 0, y = 0, fit = 1;
-    const apply = () => { img.style.transform = `translate(${x}px, ${y}px) scale(${s})`; };
+    const apply = () => {
+      const transform = `translate(${x}px, ${y}px) scale(${s})`;
+      img.style.transform = transform; marks.style.transform = transform;
+    };
     const reset = () => {
       const W = stage.clientWidth, H = stage.clientHeight;
       const w = img.naturalWidth, h = img.naturalHeight;
       if (!w || !W) return;
       fit = Math.min(W / w, H / h);
+      marks.style.width = w + "px"; marks.style.height = h + "px";
+      marks.innerHTML = "";
+      for (const item of rects) {
+        const r = item.rect; if (!r) continue;
+        const mark = document.createElement("i"); mark.title = item.word;
+        mark.style.left = (r.x * 100) + "%"; mark.style.top = (r.y * 100) + "%";
+        mark.style.width = (r.width * 100) + "%"; mark.style.height = (r.height * 100) + "%";
+        marks.appendChild(mark);
+      }
       s = fit;
       x = (W - w * s) / 2;
       y = (H - h * s) / 2;
@@ -328,10 +360,10 @@
     return stage;
   }
 
-  function lightbox(src, alt) {
+  function lightbox(src, alt, rects = []) {
     const lb = document.createElement("div");
     lb.className = "br-lightbox";
-    const stage = zoomer(src, alt);
+    const stage = zoomer(src, alt, rects);
     const x = document.createElement("button");
     x.className = "br-zoom-full";
     x.textContent = "✕";
